@@ -1,8 +1,8 @@
 import { initAmbientCanvas } from './ambient-canvas.js';
 
-const createMeteor = () => {
+const createMeteor = (lite = false) => {
   const meteor = document.createElement('div');
-  meteor.className = 'meteor';
+  meteor.className = lite ? 'meteor meteor-lite' : 'meteor';
 
   const width = window.innerWidth || document.documentElement.clientWidth || 1200;
   const height = window.innerHeight || document.documentElement.clientHeight || 800;
@@ -35,6 +35,13 @@ const createMeteor = () => {
 };
 
 const initMeteorShower = (hub) => {
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reducedMotion) return;
+
+  // DOM 流星已被 Canvas 流星取代，这里保留轻量级版本作为补充
+  const hasCanvas = hub.classList.contains('is-ambient-canvas');
+  if (hasCanvas) return; // Canvas 已经处理流星，跳过 DOM 版本
+
   let container = document.querySelector('.meteor-container');
   if (!container) {
     container = document.createElement('div');
@@ -43,20 +50,20 @@ const initMeteorShower = (hub) => {
   }
 
   const isMobile = window.matchMedia('(max-width: 760px)').matches;
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (reducedMotion) return;
+  const constrainedDevice =
+    window.matchMedia('(update: slow)').matches ||
+    (Number.isFinite(navigator.deviceMemory) && navigator.deviceMemory <= 4);
+  const lite = constrainedDevice || isMobile;
 
   const spawnMeteor = () => {
-    const meteor = createMeteor();
+    const meteor = createMeteor(lite);
     container.appendChild(meteor);
     const duration = Number(meteor.dataset.duration) || 1.6;
     setTimeout(() => meteor.remove(), (duration + 0.3) * 1000);
   };
 
   const meteorBurst = () => {
-    const burstCount = isMobile
-      ? 1
-      : Math.floor(Math.random() * 2) + 1;
+    const burstCount = isMobile ? 1 : Math.floor(Math.random() * 2) + 1;
     for (let i = 0; i < burstCount; i += 1) {
       setTimeout(spawnMeteor, Math.random() * 1200);
     }
@@ -65,22 +72,22 @@ const initMeteorShower = (hub) => {
   const continuousMeteors = () => {
     spawnMeteor();
     const delay = isMobile
-      ? Math.random() * 8000 + 12000
-      : Math.random() * 6000 + 9000;
+      ? Math.random() * 10000 + 15000
+      : Math.random() * 8000 + 12000;
     setTimeout(continuousMeteors, delay);
   };
 
   const scheduleBurst = () => {
     const delay = isMobile
-      ? Math.random() * 18000 + 30000
-      : Math.random() * 18000 + 24000;
+      ? Math.random() * 22000 + 35000
+      : Math.random() * 20000 + 28000;
     setTimeout(() => {
       meteorBurst();
       scheduleBurst();
     }, delay);
   };
 
-  setTimeout(continuousMeteors, 6500);
+  setTimeout(continuousMeteors, 8000);
   scheduleBurst();
 };
 
@@ -100,28 +107,42 @@ const initParallax = (hub) => {
   let bounds = null;
   let rafId = 0;
 
+  // 根据设备性能调整缓动速度
+  const constrainedDevice =
+    window.matchMedia('(update: slow)').matches ||
+    (Number.isFinite(navigator.deviceMemory) && navigator.deviceMemory <= 4);
+  const lerpFactor = constrainedDevice ? 0.12 : 0.11;
+
   const clamp = (value) => Math.max(-1, Math.min(1, value));
-  const setLayerOffset = (name, x, y) => {
-    const layer = layers[name];
-    if (!layer) return;
-    layer.style.setProperty(
-      `--parallax-${name}`,
-      `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0)`,
-    );
-  };
 
   const updateParallax = () => {
-    current.x += (target.x - current.x) * 0.085;
-    current.y += (target.y - current.y) * 0.085;
+    const dx = target.x - current.x;
+    const dy = target.y - current.y;
+    current.x += dx * lerpFactor;
+    current.y += dy * lerpFactor;
 
-    setLayerOffset('back', current.x * -18, current.y * -12);
-    setLayerOffset('star', current.x * 16, current.y * 11);
-    setLayerOffset('stage', current.x * 26, current.y * 18);
-    setLayerOffset('orbit', current.x * 34, current.y * 24);
-    setLayerOffset('light', current.x * 12, current.y * 9);
-    setLayerOffset('core', current.x * 8, current.y * 6);
+    // 批量更新 transform，减少回流
+    const backX = current.x * -18;
+    const backY = current.y * -12;
+    const starX = current.x * 16;
+    const starY = current.y * 11;
+    const stageX = current.x * 26;
+    const stageY = current.y * 18;
+    const orbitX = current.x * 34;
+    const orbitY = current.y * 24;
+    const lightX = current.x * 12;
+    const lightY = current.y * 9;
+    const coreX = current.x * 8;
+    const coreY = current.y * 6;
 
-    if (Math.abs(target.x - current.x) > 0.002 || Math.abs(target.y - current.y) > 0.002) {
+    if (layers.back) layers.back.style.transform = `translate3d(${backX.toFixed(2)}px, ${backY.toFixed(2)}px, 0)`;
+    if (layers.star) layers.star.style.transform = `translate3d(${starX.toFixed(2)}px, ${starY.toFixed(2)}px, 0)`;
+    if (layers.stage) layers.stage.style.transform = `translate3d(${stageX.toFixed(2)}px, ${stageY.toFixed(2)}px, 0)`;
+    if (layers.orbit) layers.orbit.style.transform = `translate3d(${orbitX.toFixed(2)}px, ${orbitY.toFixed(2)}px, 0)`;
+    if (layers.light) layers.light.style.transform = `translate3d(${lightX.toFixed(2)}px, ${lightY.toFixed(2)}px, 0)`;
+    if (layers.core) layers.core.style.transform = `translate3d(${coreX.toFixed(2)}px, ${coreY.toFixed(2)}px, 0)`;
+
+    if (Math.abs(dx) > 0.002 || Math.abs(dy) > 0.002) {
       rafId = requestAnimationFrame(updateParallax);
     } else {
       rafId = 0;
@@ -205,6 +226,13 @@ export const initEffects = (hub) => {
   const { constrainedDevice } = initMotionBudget(hub);
   markBootComplete(hub);
   initAmbientCanvas(hub, { constrained: constrainedDevice });
+  initParallax(hub);
+
+  // 初始化 DOM 流星（仅在 Canvas 不可用时）
+  const hasCanvas = hub.classList.contains('is-ambient-canvas');
+  if (!hasCanvas) {
+    initMeteorShower(hub);
+  }
 
   window.addEventListener('pageshow', (event) => {
     if (event.persisted) hub.classList.add('is-route-return');

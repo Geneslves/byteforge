@@ -430,7 +430,7 @@ export const initAmbientCanvas = (hub, { constrained = false } = {}) => {
           meteors.push(createMeteor(layout.width, layout.height, time));
           meteorEvents += 1;
         }
-        nextMeteorAt = time + (mobile ? 2.8 + Math.random() * 2.4 : 1.7 + Math.random() * 2.2);
+        nextMeteorAt = time + (mobile ? 3.5 + Math.random() * 3 : 2.2 + Math.random() * 2.8);
       }
       if (time >= nextBurstAt) {
         const burstCount = mobile ? 1 : 2;
@@ -439,7 +439,7 @@ export const initAmbientCanvas = (hub, { constrained = false } = {}) => {
           meteors.push(createMeteor(layout.width, layout.height, time + index * 0.22));
           meteorEvents += 1;
         }
-        nextBurstAt = time + 8 + Math.random() * 8;
+        nextBurstAt = time + 10 + Math.random() * 10;
       }
     }
 
@@ -458,8 +458,11 @@ export const initAmbientCanvas = (hub, { constrained = false } = {}) => {
     if (stats.frames % 120 === 0) {
       publishStats(drawTime);
     }
-    if (!constrained && stats.frames === 180 && stats.drawTime / stats.frames > 7) {
+    if (!constrained && stats.frames === 180 && stats.drawTime / stats.frames > 6) {
       cadence.renderStride *= 2;
+    }
+    if (!constrained && stats.frames === 360 && stats.drawTime / stats.frames > 4) {
+      cadence.renderStride = Math.min(cadence.renderStride * 2, 4);
     }
   };
 
