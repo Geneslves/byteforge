@@ -40,16 +40,6 @@ expectNotIncludes(
 const serverModule = readFileSync('server/index.js', 'utf8');
 expectIncludes(
   serverModule,
-  "maxAge: '1y'",
-  'hashed/static assets should receive a long cache lifetime'
-);
-expectIncludes(
-  serverModule,
-  'immutable: true',
-  'hashed/static assets should be marked immutable'
-);
-expectIncludes(
-  serverModule,
   "!req.path.startsWith('/api/health')",
   'healthcheck requests should be skipped in regular request logs'
 );
@@ -90,8 +80,8 @@ expectIncludes(
 );
 expectNotIncludes(
   effectsModule,
-  'initParallax(hub);',
-  'pointer movement should not continuously transform full-page layers'
+  '.style.transform =',
+  'pointer parallax should preserve the transforms defined by CSS'
 );
 expectIncludes(
   effectsModule,
@@ -173,11 +163,9 @@ expectIncludes(
   "classList.remove('is-performance-lite')",
   'performance-lite mode should end after boot so ambient animations resume'
 );
-expectIncludes(
-  effectsModule,
-  "layer.style.setProperty(\n      `--parallax-${name}`",
-  'parallax variables should update only their consuming layer'
-);
+if (!/layer\.style\.setProperty\(\s*`--parallax-\$\{name\}`/.test(effectsModule)) {
+  errors.push('parallax variables should update only their consuming layer');
+}
 expectNotIncludes(
   effectsModule,
   "hub.style.setProperty(\n      `--parallax-${name}`",
@@ -282,8 +270,8 @@ expectIncludes(
 );
 expectIncludes(
   ambientCanvasModule,
-  "hub.classList.contains('is-content-route') ? 2 : 1",
-  'content routes should reduce only the background canvas workload'
+  "hub.addEventListener('byteforge:routechange', syncScene)",
+  'the canvas workload should follow the active route'
 );
 expectIncludes(
   styleSheet,

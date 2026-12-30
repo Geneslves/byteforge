@@ -177,10 +177,6 @@
   pointer-events: none;
 }
 
-.planet:hover {
-  transform: scale(1.05);
-}
-
 .planet:hover::before {
   opacity: 1;
   transform: translate(-50%, -50%) scale(1.12);

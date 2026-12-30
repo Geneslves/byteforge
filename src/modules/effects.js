@@ -91,61 +91,52 @@ const initMeteorShower = (hub) => {
   scheduleBurst();
 };
 
-const initParallax = (hub) => {
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+const initHomeParallax = (hub) => {
+  const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   const current = { x: 0, y: 0 };
   const target = { x: 0, y: 0 };
-  const layers = {
-    back: hub.querySelector('.datafield'),
-    star: hub.querySelector('.starfield'),
-    stage: hub.querySelector('.stage'),
-    orbit: hub.querySelector('.orbit-layer'),
-    light: hub.querySelector('.lightfield'),
-    core: hub.querySelector('.hotspot'),
-  };
+  const fallbackLayers = hub.classList.contains('is-ambient-canvas') ? [] : [
+    ['back', '.datafield', -18, -12],
+    ['star', '.starfield', 16, 11],
+    ['stage', '.stage', 26, 18],
+  ];
+  const layers = [
+    ...fallbackLayers,
+    ['orbit', '.orbit-layer', 34, 24],
+    ['light', '.lightfield', 12, 9],
+    ['core', '.hotspot', 8, 6],
+  ].map(([name, selector, x, y]) => ({ name, layer: hub.querySelector(selector), x, y }))
+    .filter(({ layer }) => layer);
   let bounds = null;
   let rafId = 0;
-
-  // 根据设备性能调整缓动速度
-  const constrainedDevice =
-    window.matchMedia('(update: slow)').matches ||
-    (Number.isFinite(navigator.deviceMemory) && navigator.deviceMemory <= 4);
-  const lerpFactor = constrainedDevice ? 0.12 : 0.11;
+  let lastFrame = 0;
 
   const clamp = (value) => Math.max(-1, Math.min(1, value));
 
-  const updateParallax = () => {
+  const updateParallax = (now) => {
+    const seconds = lastFrame ? Math.min((now - lastFrame) / 1000, .05) : 1 / 60;
+    const blend = 1 - Math.exp(-10 * seconds);
     const dx = target.x - current.x;
     const dy = target.y - current.y;
-    current.x += dx * lerpFactor;
-    current.y += dy * lerpFactor;
+    current.x += dx * blend;
+    current.y += dy * blend;
+    lastFrame = now;
 
-    // 批量更新 transform，减少回流
-    const backX = current.x * -18;
-    const backY = current.y * -12;
-    const starX = current.x * 16;
-    const starY = current.y * 11;
-    const stageX = current.x * 26;
-    const stageY = current.y * 18;
-    const orbitX = current.x * 34;
-    const orbitY = current.y * 24;
-    const lightX = current.x * 12;
-    const lightY = current.y * 9;
-    const coreX = current.x * 8;
-    const coreY = current.y * 6;
-
-    if (layers.back) layers.back.style.transform = `translate3d(${backX.toFixed(2)}px, ${backY.toFixed(2)}px, 0)`;
-    if (layers.star) layers.star.style.transform = `translate3d(${starX.toFixed(2)}px, ${starY.toFixed(2)}px, 0)`;
-    if (layers.stage) layers.stage.style.transform = `translate3d(${stageX.toFixed(2)}px, ${stageY.toFixed(2)}px, 0)`;
-    if (layers.orbit) layers.orbit.style.transform = `translate3d(${orbitX.toFixed(2)}px, ${orbitY.toFixed(2)}px, 0)`;
-    if (layers.light) layers.light.style.transform = `translate3d(${lightX.toFixed(2)}px, ${lightY.toFixed(2)}px, 0)`;
-    if (layers.core) layers.core.style.transform = `translate3d(${coreX.toFixed(2)}px, ${coreY.toFixed(2)}px, 0)`;
+    for (const { name, layer, x, y } of layers) {
+      const offsetX = (current.x * x).toFixed(2);
+      const offsetY = (current.y * y).toFixed(2);
+      layer.style.setProperty(
+        `--parallax-${name}`,
+        `translate3d(${offsetX}px, ${offsetY}px, 0)`,
+      );
+    }
 
     if (Math.abs(dx) > 0.002 || Math.abs(dy) > 0.002) {
       rafId = requestAnimationFrame(updateParallax);
     } else {
       rafId = 0;
+      lastFrame = 0;
     }
   };
 
@@ -158,17 +149,30 @@ const initParallax = (hub) => {
   }, { passive: true });
 
   hub.addEventListener('pointermove', (event) => {
-    const rect = bounds || hub.getBoundingClientRect();
-    target.x = clamp(((event.clientX - rect.left) / rect.width - 0.5) * 2);
-    target.y = clamp(((event.clientY - rect.top) / rect.height - 0.5) * 2);
+    if (event.pointerType === 'touch' || motion.matches || hub.classList.contains('is-content-route')) return;
+    bounds ??= hub.getBoundingClientRect();
+    target.x = clamp(((event.clientX - bounds.left) / bounds.width - 0.5) * 2);
+    target.y = clamp(((event.clientY - bounds.top) / bounds.height - 0.5) * 2);
     requestParallaxFrame();
   }, { passive: true });
 
   hub.addEventListener('pointerleave', () => {
     target.x = 0;
     target.y = 0;
-    requestParallaxFrame();
+    if (rafId || current.x || current.y) requestParallaxFrame();
   });
+
+  const resetParallax = () => {
+    cancelAnimationFrame(rafId);
+    rafId = 0;
+    lastFrame = 0;
+    bounds = null;
+    current.x = current.y = target.x = target.y = 0;
+    for (const { name, layer } of layers) layer.style.removeProperty(`--parallax-${name}`);
+  };
+  hub.addEventListener('byteforge:routechange', resetParallax);
+  motion.addEventListener('change', resetParallax);
+  document.addEventListener('visibilitychange', resetParallax);
 
   window.addEventListener('resize', () => {
     bounds = null;
@@ -226,7 +230,7 @@ export const initEffects = (hub) => {
   const { constrainedDevice } = initMotionBudget(hub);
   markBootComplete(hub);
   initAmbientCanvas(hub, { constrained: constrainedDevice });
-  initParallax(hub);
+  initHomeParallax(hub);
 
   // 初始化 DOM 流星（仅在 Canvas 不可用时）
   const hasCanvas = hub.classList.contains('is-ambient-canvas');
@@ -243,11 +247,6 @@ export const initKeyboardNav = (hub) => {
   const planets = Array.from(hub.querySelectorAll('.planet:not([data-kind="future"])'));
 
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && hub.classList.contains('is-content-route')) {
-      event.preventDefault();
-      hub.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    }
-
     if (event.key === 'Enter' && document.activeElement.classList.contains('planet')) {
       event.preventDefault();
       document.activeElement.click();

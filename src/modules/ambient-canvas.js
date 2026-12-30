@@ -7,6 +7,7 @@ const customNumber = (node, name, fallback = 0) => {
   const parsed = Number.parseFloat(customValue(node, name));
   return Number.isFinite(parsed) ? parsed : fallback;
 };
+const STREAM_FONT = '"Fira Code", "Cascadia Mono", Consolas, monospace';
 
 const createScene = (hub) => ({
   stars: [...hub.querySelectorAll('.star-glint')].map((node, index) => ({
@@ -31,14 +32,14 @@ const createScene = (hub) => ({
     x: customNumber(node, '--x') / 100,
     y: customNumber(node, '--y') / 100,
     color: customValue(node, '--c') || '#8ec07c',
-    opacity: customNumber(node, '--o', 0.5) * 0.76,
+    opacity: customNumber(node, '--o', 0.5) * 0.46,
     fontSize: customNumber(node, '--fs', 12),
     rotation: customNumber(node, '--r') * Math.PI / 180,
     duration: customNumber(node, '--t', 12),
     delay: customNumber(node, '--d'),
     reverse: index % 2 === 1,
     text: node.querySelector('.stream-track span')?.textContent || '',
-    patternWidth: 0,
+    tile: document.createElement('canvas'),
   })),
   particles: [...hub.querySelectorAll('.edge-particle')].map((node, index) => ({
     fromX: customNumber(node, '--from-x') / 100,
@@ -113,8 +114,23 @@ const drawStar = (context, star, width, height, time, pointer, lightTheme) => {
   context.fill();
 };
 
+const prepareStreamTile = (stream, pixelRatio) => {
+  const context = stream.tile.getContext('2d');
+  const font = `${stream.fontSize}px ${STREAM_FONT}`;
+  context.font = font;
+  stream.patternWidth = Math.ceil(context.measureText(stream.text).width + 42);
+  stream.patternHeight = stream.fontSize * 2;
+  stream.tile.width = Math.ceil(stream.patternWidth * pixelRatio);
+  stream.tile.height = Math.ceil(stream.patternHeight * pixelRatio);
+  context.scale(pixelRatio, pixelRatio);
+  context.font = font;
+  context.fillStyle = stream.color;
+  context.textBaseline = 'middle';
+  context.fillText(stream.text, 0, stream.patternHeight / 2);
+};
+
 const drawStream = (context, stream, width, height, time, pointer, lightTheme) => {
-  if (!stream.text || stream.patternWidth <= 0) return;
+  if (!stream.text || !stream.patternWidth) return;
 
   const phase = modulo(time + stream.delay, stream.duration) / stream.duration;
   const direction = stream.reverse ? 1 : -1;
@@ -127,13 +143,10 @@ const drawStream = (context, stream, width, height, time, pointer, lightTheme) =
     stream.y * height - pointer.y * 5,
   );
   context.rotate(stream.rotation);
-  context.fillStyle = stream.color;
   context.globalAlpha = stream.opacity * (lightTheme ? 0.64 : 1);
-  context.font = `${stream.fontSize}px "Fira Code", "Microsoft YaHei Mono", monospace`;
-  context.textBaseline = 'middle';
 
   for (let x = start; x < width * 1.7; x += stream.patternWidth) {
-    context.fillText(stream.text, x, 0);
+    context.drawImage(stream.tile, x, -stream.patternHeight / 2, stream.patternWidth, stream.patternHeight);
   }
   context.restore();
 };
@@ -303,8 +316,8 @@ export const initAmbientCanvas = (hub, { constrained = false } = {}) => {
   if (!context) return null;
 
   const scene = createScene(hub);
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const mobile = window.matchMedia('(max-width: 760px)').matches;
+  const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const compact = window.matchMedia('(max-width: 900px)');
   const targetCanvasFps = constrained ? 60 : TARGET_CANVAS_FPS;
   const pointer = { x: 0, y: 0, targetX: 0, targetY: 0 };
   const layout = { left: 0, top: 0, width: 1, height: 1, pixelRatio: 1, stage: { x: 0, y: 0, width: 1, height: 1 } };
@@ -327,7 +340,10 @@ export const initAmbientCanvas = (hub, { constrained = false } = {}) => {
   hub.classList.add('is-ambient-canvas');
 
   const resize = () => {
+    if (hub.classList.contains('is-content-route')) return;
+
     const hubRect = hub.getBoundingClientRect();
+    const mobile = compact.matches;
     const pixelRatioCap = constrained ? 1.15 : mobile ? 1.25 : 1.5;
     const pixelRatio = Math.min(window.devicePixelRatio || 1, pixelRatioCap);
 
@@ -338,9 +354,11 @@ export const initAmbientCanvas = (hub, { constrained = false } = {}) => {
     layout.pixelRatio = pixelRatio;
     const stageWidth = mobile ? layout.width : Math.min(layout.width * 0.94, 920);
     const stageHeight = mobile ? 560 : Math.min(layout.width * 0.94, 680);
-    const stageCenterY = layout.height * (mobile ? 0.55 : 0.52);
+    const styles = getComputedStyle(hub);
+    const stageCenterX = layout.width * (Number.parseFloat(styles.getPropertyValue('--forge-x')) || 50) / 100;
+    const stageCenterY = layout.height * (Number.parseFloat(styles.getPropertyValue('--forge-y')) || 50) / 100;
     layout.stage = {
-      x: (layout.width - stageWidth) / 2,
+      x: stageCenterX - stageWidth / 2,
       y: stageCenterY - stageHeight / 2,
       width: stageWidth,
       height: stageHeight,
@@ -352,10 +370,8 @@ export const initAmbientCanvas = (hub, { constrained = false } = {}) => {
     canvas.style.height = `${layout.height}px`;
     context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
 
-    for (const stream of scene.streams) {
-      context.font = `${stream.fontSize}px "Fira Code", "Microsoft YaHei Mono", monospace`;
-      stream.patternWidth = Math.max(160, context.measureText(stream.text).width + 42);
-    }
+    for (const stream of scene.streams) prepareStreamTile(stream, pixelRatio);
+    if (motion.matches) draw(performance.now());
   };
 
   const requestResize = () => {
@@ -375,10 +391,9 @@ export const initAmbientCanvas = (hub, { constrained = false } = {}) => {
       stats.measuredFrames = stats.frames;
     }
 
-    const activeRenderStride = cadence.renderStride * (hub.classList.contains('is-content-route') ? 2 : 1);
     window.__byteforgeAmbientStats = {
       mode: 'canvas',
-      targetFps: Math.round(cadence.refreshFps / activeRenderStride),
+      targetFps: running ? Math.round(cadence.refreshFps / cadence.renderStride) : 0,
       fps: stats.fps,
       frames: stats.frames,
       averageDrawMs: Number((stats.drawTime / Math.max(1, stats.frames)).toFixed(3)),
@@ -424,7 +439,8 @@ export const initAmbientCanvas = (hub, { constrained = false } = {}) => {
     for (const particle of scene.particles) drawParticle(context, particle, layout.stage, time, pointer);
     for (const bloom of scene.blooms) drawBloom(context, bloom, layout.width, layout.height, time, pointer);
 
-    if (!reducedMotion) {
+    if (!motion.matches) {
+      const mobile = compact.matches;
       if (time >= nextMeteorAt) {
         if (meteors.length < 3) {
           meteors.push(createMeteor(layout.width, layout.height, time));
@@ -492,13 +508,12 @@ export const initAmbientCanvas = (hub, { constrained = false } = {}) => {
     }
     cadence.lastRafAt = now;
     cadence.rafFrames += 1;
-    const activeRenderStride = cadence.renderStride * (hub.classList.contains('is-content-route') ? 2 : 1);
-    if (cadence.rafFrames % activeRenderStride !== 0) return;
+    if (cadence.rafFrames % cadence.renderStride !== 0) return;
     draw(now, sceneTime);
   };
 
   const start = () => {
-    if (running || reducedMotion) return;
+    if (running) return;
     running = true;
     lastSceneFrameAt = 0;
     lastDrawSceneTime = sceneTime;
@@ -515,13 +530,19 @@ export const initAmbientCanvas = (hub, { constrained = false } = {}) => {
     animationFrame = 0;
   };
 
-  const syncVisibility = () => {
-    hub.classList.toggle('is-page-hidden', document.hidden);
-    if (document.hidden) stop();
-    else start();
+  const syncScene = () => {
+    if (document.hidden || motion.matches || hub.classList.contains('is-content-route')) {
+      stop();
+      publishStats(0);
+      if (motion.matches && !document.hidden) requestResize();
+    } else {
+      requestResize();
+      start();
+    }
   };
 
   hub.addEventListener('pointermove', (event) => {
+    if (!running || event.pointerType === 'touch') return;
     pointer.targetX = clamp(((event.clientX - layout.left) / layout.width - 0.5) * 2, -1, 1);
     pointer.targetY = clamp(((event.clientY - layout.top) / layout.height - 0.5) * 2, -1, 1);
   }, { passive: true });
@@ -529,16 +550,20 @@ export const initAmbientCanvas = (hub, { constrained = false } = {}) => {
     pointer.targetX = 0;
     pointer.targetY = 0;
   }, { passive: true });
-  document.addEventListener('visibilitychange', syncVisibility, { passive: true });
+  document.addEventListener('visibilitychange', syncScene, { passive: true });
+  hub.addEventListener('byteforge:routechange', syncScene);
+  motion.addEventListener('change', () => {
+    hub.classList.toggle('is-motion-reduced', motion.matches);
+    syncScene();
+  });
   window.addEventListener('resize', requestResize, { passive: true });
 
   const observer = 'ResizeObserver' in window ? new ResizeObserver(requestResize) : null;
   observer?.observe(hub);
 
-  resize();
-  draw(0);
+  syncScene();
   publishStats(0);
-  syncVisibility();
+  document.fonts?.ready.then(requestResize);
 
   return {
     canvas,

@@ -7,7 +7,7 @@ import express from 'express'
 import helmet from 'helmet'
 import { ipKeyGenerator, rateLimit } from 'express-rate-limit'
 import { fileURLToPath } from 'url'
-import { dirname, join } from 'path'
+import { dirname, join, relative } from 'path'
 import { readFileSync } from 'fs'
 import pg from 'pg'
 import { createPostgresConfig } from './postgres-config.js'
@@ -71,12 +71,6 @@ app.use((req, res, next) => {
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()')
   next()
 })
-app.use(express.json())
-
-// 中间件
-app.use(express.json())
-app.use(express.urlencoded({ extended: true }))
-
 // CORS 支持
 app.use((req, res, next) => {
   const origin = req.get('Origin')
@@ -102,6 +96,8 @@ app.use((req, res, next) => {
 
   next()
 })
+
+app.use('/api', express.json(), express.urlencoded({ extended: true }))
 
 // 请求日志
 app.use((req, res, next) => {
@@ -178,7 +174,6 @@ function createWebRequest(req) {
 async function setupRoutes() {
   try {
     // 健康检查
-    const { onRequestGet: healthGet } = await import('../functions/api/health.js')
     const live = (req, res) => {
       res.setHeader('Cache-Control', 'no-store')
       res.json({
@@ -301,11 +296,6 @@ async function setupRoutes() {
 async function start() {
   try {
     const staticRoot = join(__dirname, '../dist')
-    const immutableStaticOptions = {
-      maxAge: '1y',
-      immutable: true,
-    }
-
     // 设置 API 路由（优先级最高）
     await setupRoutes()
 
@@ -318,15 +308,15 @@ async function start() {
     })
 
     // 静态文件服务（API 路由之后）
-    app.use('/assets', express.static(join(staticRoot, 'assets'), immutableStaticOptions))
-    app.use('/pagefind', express.static(join(staticRoot, 'pagefind'), immutableStaticOptions))
-    app.use('/audio', express.static(join(staticRoot, 'audio'), {
-      maxAge: '30d',
-      immutable: true,
-    }))
     app.use(express.static(staticRoot, {
-      maxAge: '0',
-      etag: true,
+      setHeaders(res, filePath) {
+        const assetPath = relative(join(staticRoot, 'assets'), filePath)
+        if (/^[^/\\]+-[\w-]{8}\.(css|js)$/.test(assetPath)) {
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+        } else {
+          res.setHeader('Cache-Control', 'no-cache')
+        }
+      },
     }))
 
     // SPA 路由支持 - 所有非 API 路由返回 index.html
@@ -354,6 +344,23 @@ async function start() {
 
     // 错误处理
     app.use((err, req, res, next) => {
+      if (res.headersSent) return next(err)
+
+      if (err.type === 'entity.parse.failed') {
+        return res.status(400).json({
+          ok: false,
+          error: 'invalid_request_body',
+          message: 'Malformed request body',
+        })
+      }
+      if (err.type === 'entity.too.large' || err.type === 'parameters.too.many') {
+        return res.status(413).json({
+          ok: false,
+          error: 'request_body_too_large',
+          message: 'Request body exceeds the allowed size',
+        })
+      }
+
       console.error('Unhandled error:', err)
       res.status(500).json({
         ok: false,

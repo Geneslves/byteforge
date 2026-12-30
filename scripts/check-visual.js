@@ -47,6 +47,9 @@ const mimeTypes = {
 const browserCandidates = [
   process.env.CHROME_PATH,
   process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+  '/usr/bin/google-chrome',
+  '/usr/bin/google-chrome-stable',
+  '/usr/bin/chromium',
   'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
   'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
   join(process.env.LOCALAPPDATA || '', 'Google\\Chrome\\Application\\chrome.exe'),
@@ -409,6 +412,12 @@ const evaluatePageState = async (client) => {
       const pageStyle = style('.baseline-page');
       const routeView = pick('[data-route-view]');
       const routeMeta = pick('[data-route-meta]');
+      const routeBounds = routeView?.getBoundingClientRect();
+      const headingBounds = pick('.route-kicker')?.getBoundingClientRect();
+      const visibleHomeLinks = [...document.querySelectorAll('.home-links a')].filter((link) => {
+        const rect = link.getBoundingClientRect();
+        return rect.height >= 40 && rect.bottom <= innerHeight && rect.right <= innerWidth;
+      });
       const archiveIndex = pick('[data-archive-index]');
       const documentView = pick('[data-document-view]');
       const searchFilters = pick('[data-search-filters]');
@@ -427,6 +436,11 @@ const evaluatePageState = async (client) => {
         routeViewVisible: Boolean(routeView && !routeView.hidden && routeView.textContent.trim().length > 20),
         routeTitle: pick('.route-title')?.textContent.trim() || '',
         routeMetaText: routeMeta?.textContent.trim() || '',
+        routeTop: routeBounds?.top ?? 0,
+        headingTop: headingBounds?.top ?? 0,
+        visibleHomeLinks: visibleHomeLinks.length,
+        searchCount: pick('[data-search-count]')?.textContent || '',
+        contentCanvasTarget: window.__byteforgeAmbientStats?.targetFps,
         archiveIndexText: archiveIndex?.textContent.trim() || '',
         documentViewText: documentView?.textContent.trim() || '',
         searchFilterText: searchFilters?.textContent.trim() || '',
@@ -494,11 +508,20 @@ const checkRouteRender = async (client, origin, route, viewport, browserErrors) 
   if (routePathname !== '/' && (!state.routeViewVisible || !state.routeTitle)) {
     errors.push(`${context}: route content panel is not visible`);
   }
-  if (!routePathname.startsWith('/documents/') && routePathname !== '/' && (!state.routeMetaText.includes('entries') || !state.routeMetaText.includes('tags'))) {
+  if (routePathname === '/' && state.visibleHomeLinks !== 3) {
+    errors.push(`${context}: persistent content shortcuts must fit in the first viewport`);
+  }
+  if (routePathname !== '/' && (state.routeTop < 0 || state.headingTop < 0 || state.contentCanvasTarget > 0)) {
+    errors.push(`${context}: content header is clipped or background canvas is still running`);
+  }
+  if (!routePathname.startsWith('/documents/') && !['/', '/search/'].includes(routePathname) && (!state.routeMetaText.includes('entries') || !state.routeMetaText.includes('tags'))) {
     errors.push(`${context}: route content metadata is missing`);
   }
   if (routePathname === '/search/' && (!state.searchFilterText.includes('collection') || !state.searchFilterText.includes('category') || !state.searchFilterText.includes('series'))) {
     errors.push(`${context}: search filter controls are missing`);
+  }
+  if (routePathname === '/search/' && !state.searchCount.includes('条匹配内容')) {
+    errors.push(`${context}: readable search result count is missing`);
   }
   if (routePathname === '/archive/' && (!state.archiveIndexText.includes('timeline') || !state.archiveIndexText.includes('category') || !state.archiveIndexText.includes('series') || !state.archiveIndexText.includes('tag'))) {
     errors.push(`${context}: archive index groups are missing`);
@@ -629,6 +652,112 @@ const checkStandaloneRender = async (client, origin, route, viewport, browserErr
   }
 };
 
+const evaluateInteraction = async (client, expression) => {
+  const result = await client.send('Runtime.evaluate', {
+    expression,
+    returnByValue: true,
+    awaitPromise: true,
+  });
+  if (result.exceptionDetails) {
+    throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
+  }
+  return result.result.value;
+};
+
+const checkRoutingInteractions = async (client, origin) => {
+  await waitForLoad(client, `${origin}/archive/`);
+  await evaluateInteraction(client, `(async () => {
+    const check = (condition, message) => {
+      if (!condition) throw new Error(message);
+    };
+    const waitUntil = async (condition, message) => {
+      const deadline = performance.now() + 2500;
+      while (performance.now() < deadline) {
+        if (condition()) return;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      throw new Error(message);
+    };
+    const searchInput = () => document.querySelector('[data-route-search]');
+    const categorySelect = () => document.querySelector('[data-filter-select="category"]');
+    const archiveLink = document.querySelector('[data-archive-index] [href*="category="]');
+    const category = new URL(archiveLink.href).searchParams.get('category');
+    const logsLink = document.querySelector('.cli-nav [href="/logs/"]');
+    const entryCount = () => document.querySelectorAll('[data-route-view] .route-entry').length;
+
+    archiveLink.click();
+    await waitUntil(searchInput, 'archive chip did not open search in the same document');
+    check(categorySelect().value === category, 'archive category was not restored as a filter');
+    check(entryCount() > 0, 'archive category did not render matching entries');
+
+    categorySelect().value = '';
+    categorySelect().dispatchEvent(new Event('change', { bubbles: true }));
+    searchInput().value = 'vite';
+    searchInput().dispatchEvent(new Event('input', { bubbles: true }));
+    check(new URLSearchParams(location.search).get('q') === 'vite', 'query URL did not update synchronously');
+    check(entryCount() > 0, 'local results were not available while the full-text index was loading');
+
+    // This phrase is present in the indexed document bodies, outside local search summaries.
+    searchInput().value = 'stable document target';
+    searchInput().dispatchEvent(new Event('input', { bubbles: true }));
+    check(entryCount() === 0, 'the full-text test query also matches locally');
+    await waitUntil(() => entryCount() > 0, 'Pagefind did not render a full-text-only result');
+
+    searchInput().value = 'performance';
+    searchInput().dispatchEvent(new Event('input', { bubbles: true }));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    logsLink.click();
+    await waitUntil(() => document.title === 'Field Logs - ByteForge', 'CLI link did not render the logs route');
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    check(location.pathname === '/logs/' && !location.search, 'pending search or close changed the logs URL');
+    history.back();
+    await waitUntil(() => searchInput()?.value === 'performance', 'history did not restore the search query');
+  })()`);
+
+  await waitForLoad(client, `${origin}/documents/performance-optimization-complete/`);
+  await evaluateInteraction(client, `(async () => {
+    document.querySelector('[data-back-button]').click();
+    await new Promise(requestAnimationFrame);
+    if (location.pathname !== '/logs' || document.title !== 'Field Logs - ByteForge') {
+      throw new Error('document back button did not open its collection on a direct load');
+    }
+  })()`);
+};
+
+const checkCompactReducedMotion = async (client, origin) => {
+  await client.send('Emulation.setDeviceMetricsOverride', {
+    width: 320, height: 600, deviceScaleFactor: 2, mobile: true,
+  });
+  await client.send('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+  });
+  await waitForLoad(client, `${origin}/`);
+  await evaluateInteraction(client, `(async () => {
+    const fail = (message) => { throw new Error(message); };
+    const links = [...document.querySelectorAll('.home-links a')];
+    const fits = links.every((link) => {
+      const rect = link.getBoundingClientRect();
+      return rect.height >= 44 && rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight &&
+        link.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+    });
+    if (links.length !== 3 || !fits) fail('home shortcuts are clipped or covered at 320px');
+    if (window.__byteforgeAmbientStats?.targetFps !== 0) fail('reduced-motion canvas should stay still');
+    const motion = parseFloat(getComputedStyle(document.querySelector('.planet')).animationDuration);
+    if (motion > .001) fail('planet orbit still animates under reduced motion');
+    if ([...document.querySelectorAll('.planet[data-kind="future"]')].some((planet) => !planet.disabled)) {
+      fail('unavailable planets should not be keyboard stops');
+    }
+
+    links.find((link) => link.pathname === '/search/').click();
+    await new Promise(requestAnimationFrame);
+    const search = document.querySelector('[data-route-search]');
+    if (!search || search.getBoundingClientRect().top < 0) fail('home shortcut failed to open a readable search view');
+    if (getComputedStyle(document.querySelector('[data-route-list]')).overflowY !== 'visible') {
+      fail('search results should scroll with the page');
+    }
+  })()`);
+};
+
 const runVisualChecks = async () => {
   const { server, origin } = await serveStatic();
   let browser;
@@ -677,6 +806,8 @@ const runVisualChecks = async () => {
         }
       }
 
+      if (shouldAbort) break;
+
       for (const route of standaloneRoutes) {
         const context = `${viewport.name} ${route}`;
         try {
@@ -691,6 +822,15 @@ const runVisualChecks = async () => {
       }
 
       if (shouldAbort) break;
+    }
+
+    if (!errors.length) {
+      try {
+        await checkRoutingInteractions(client, origin);
+        await checkCompactReducedMotion(client, origin);
+      } catch (error) {
+        errors.push(`routing interactions: ${error.message}`);
+      }
     }
   } catch (error) {
     errors.push(`visual check setup failed: ${error.message}`);
@@ -718,4 +858,4 @@ if (errors.length) {
   process.exit(1);
 }
 
-console.log(`Visual check passed: ${routes.length + standaloneRoutes.length} routes across ${viewports.length} viewports.`);
+console.log(`Visual check passed: ${routes.length + standaloneRoutes.length} routes across ${viewports.length} viewports, plus navigation, search, and 320px reduced-motion checks.`);

@@ -80,6 +80,39 @@ try {
 
   const knownRoute = await fetch(`${baseUrl}/logs/`)
   assert(knownRoute.status === 200, `known SPA route returned ${knownRoute.status}`)
+  const routeHtml = await knownRoute.text()
+  const bundle = routeHtml.match(/src="(\/assets\/[^"]+\.js)"/)?.[1]
+  assert(bundle, 'known SPA route did not reference a built JavaScript bundle')
+  const bundledAsset = await fetch(`${baseUrl}${bundle}`)
+  assert(bundledAsset.ok && bundledAsset.headers.get('cache-control') === 'public, max-age=31536000, immutable',
+    'hashed assets must be cached as immutable')
+  await bundledAsset.body.cancel()
+
+  for (const path of ['/pagefind/pagefind.js', '/pagefind/pagefind-entry.json', '/audio/ink-wash-terminal.mp3']) {
+    const response = await fetch(`${baseUrl}${path}`, { method: 'HEAD' })
+    assert(response.ok && response.headers.get('cache-control') === 'no-cache',
+      `${path} must revalidate on reuse`)
+    const etag = response.headers.get('etag')
+    assert(etag, `${path} is missing its ETag`)
+    const conditional = await fetch(`${baseUrl}${path}`, {
+      method: 'HEAD',
+      headers: { 'If-None-Match': etag, 'Cache-Control': 'max-age=0' },
+    })
+    assert(conditional.status === 304, `${path} returned ${conditional.status} for a matching ETag`)
+  }
+
+  for (const [body, expectedStatus] of [['{', 400], [JSON.stringify('a'.repeat(110_000)), 413]]) {
+    const response = await fetch(`${baseUrl}/api/feedback`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: canonicalOrigin },
+      body,
+    })
+    assert(response.status === expectedStatus,
+      `request body check expected ${expectedStatus}, got ${response.status}`)
+    assert(response.headers.get('access-control-allow-origin') === canonicalOrigin,
+      'request body errors must include CORS headers')
+    await response.json()
+  }
 
   const registrationStatus = await fetch(`${baseUrl}/api/auth/registration-status`)
   assert((await registrationStatus.json()).enabled === false, 'public registration should default to disabled')
@@ -109,7 +142,7 @@ try {
   }
   assert(limitedStatus === 429, `strict auth limiter returned ${limitedStatus} on attempt 11`)
 
-  console.log('Production server check passed: hard 404s, health split, CORS, headers, registration gate, and auth limiting.')
+  console.log('Production server check passed: hard 404s, health, CORS, cache revalidation, request bodies, and auth gates.')
 } catch (error) {
   console.error(output.join(''))
   throw error

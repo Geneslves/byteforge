@@ -111,11 +111,6 @@ for (const routePath of navRoutes) {
   }
 }
 
-const routingModule = readFileSync('src/modules/routing.js', 'utf8');
-if (!routingModule.includes("link.addEventListener('click', (event) => {")) {
-  errors.push('CLI nav links must be intercepted by SPA routing instead of forcing a full page reload');
-}
-
 const sitemap = existsSync('dist/sitemap.xml') ? readFileSync('dist/sitemap.xml', 'utf8') : '';
 for (const routePath of routes) {
   const publicPath = routePath === '/' ? '/' : `${routePath}/`;

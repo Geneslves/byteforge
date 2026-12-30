@@ -28,8 +28,8 @@ const buildSearchableText = (entry, metadata, collection) => [
   entry.title,
   entry.text,
   metadata.label,
-  metadata.category,
-  metadata.series,
+  entry.category || metadata.category,
+  entry.series || metadata.series,
   collection,
   ...(entry.tags || []),
 ].join(' ').toLowerCase();

@@ -33,7 +33,9 @@ ByteForge 是一个基于 Vite 的个人技术站点。当前版本以强视觉�
 
 ## 搜索索引
 
-搜索数据由 `src/data/content-model.js` 统一导出，包含 `searchEntries`、`contentDocuments`、`documentRoutes`、`rssItems`、`searchFacets`、`searchIndexDocuments`、`archiveIndex` 和 `pagefindIndexConfig`。`/search/` 在生产构建中优先加载 `/pagefind/pagefind.js` 做全文搜索，并保留本地索引作为开发模式或 Pagefind 加载失败时的回退；`/archive/` 使用同一份索引按 timeline、category、series 和 tag 聚合浏览。构建时会生成 `dist/search-index.json`、`dist/rss.xml` 和 `dist/pagefind/*`。
+搜索数据由 `src/data/content-model.js` 统一导出。`/search/` 先按本地索引显示匹配项，并同步更新查询参数。生产构建在后台加载 `/pagefind/pagefind.js`，将全文命中排在本地匹配项之前。`/archive/` 使用同一份索引，分类、系列和标签链接会打开对应筛选。构建时会生成 `dist/search-index.json`、`dist/rss.xml` 和 `dist/pagefind/*`。
+
+Express 对带构建哈希的 JavaScript 和 CSS 使用一年不可变缓存。Pagefind 索引和其他固定地址的静态文件每次使用前均需验证缓存。
 
 ## 常用命令
 
