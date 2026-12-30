@@ -1,8 +1,7 @@
 import { initAmbientCanvas } from './ambient-canvas.js';
-
 import { createImpactFlight } from './meteor-flight.js';
 
-const initMeteorShower = (hub, motion) => {
+const initMeteorShower = (hub, core, motion, onImpact) => {
   const compact = window.matchMedia('(max-width: 900px)');
   const container = document.createElement('div');
   container.className = 'meteor-container';
@@ -20,7 +19,7 @@ const initMeteorShower = (hub, motion) => {
 
   const spawn = () => {
     if (!canAnimate()) return;
-    const flight = createImpactFlight(hub.clientWidth, hub.clientHeight, compact.matches);
+    const flight = createImpactFlight(hub.clientWidth, core.offsetLeft, core.offsetTop);
     const meteor = document.createElement('div');
     meteor.className = 'meteor meteor-lite';
     meteor.style.left = `${flight.x - 2}px`;
@@ -33,6 +32,7 @@ const initMeteorShower = (hub, motion) => {
     meteor.addEventListener('animationend', () => {
       meteor.remove();
       if (!canAnimate()) return;
+      onImpact();
       const impact = document.createElement('div');
       impact.className = 'meteor-impact';
       impact.style.left = `${flight.endX}px`;
@@ -43,20 +43,25 @@ const initMeteorShower = (hub, motion) => {
     timer = setTimeout(spawn, compact.matches ? 5900 : 4900);
   };
 
-  motion.addEventListener('change', sync);
-  document.addEventListener('visibilitychange', sync);
-  hub.addEventListener('byteforge:routechange', sync);
-  window.addEventListener('resize', sync, { passive: true });
-  sync();
+  const start = () => {
+    motion.addEventListener('change', sync);
+    document.addEventListener('visibilitychange', sync);
+    hub.addEventListener('byteforge:routechange', sync);
+    window.addEventListener('resize', sync, { passive: true });
+    sync();
+  };
+  if ('requestIdleCallback' in window) window.requestIdleCallback(start, { timeout: 1200 });
+  else window.setTimeout(start, 1200);
 };
 
-const initHomeParallax = (hub, motion) => {
+const initHomeParallax = (hub, motion, coreOffset) => {
   const current = { x: 0, y: 0 };
   const target = { x: 0, y: 0 };
   const fallbackLayers = hub.classList.contains('is-ambient-canvas') ? [] : [
     ['back', '.datafield', -18, -12],
     ['star', '.starfield', 16, 11],
     ['stage', '.stage', 26, 18],
+    ['core', '.meteor-container', 8, 6],
   ];
   const layers = [
     ...fallbackLayers,
@@ -87,6 +92,10 @@ const initHomeParallax = (hub, motion) => {
         `--parallax-${name}`,
         `translate3d(${offsetX}px, ${offsetY}px, 0)`,
       );
+      if (name === 'core') {
+        coreOffset.x = Number(offsetX);
+        coreOffset.y = Number(offsetY);
+      }
     }
 
     if (Math.abs(dx) > 0.002 || Math.abs(dy) > 0.002) {
@@ -125,6 +134,7 @@ const initHomeParallax = (hub, motion) => {
     lastFrame = 0;
     bounds = null;
     current.x = current.y = target.x = target.y = 0;
+    coreOffset.x = coreOffset.y = 0;
     for (const { name, layer } of layers) layer.style.removeProperty(`--parallax-${name}`);
   };
   hub.addEventListener('byteforge:routechange', resetParallax);
@@ -134,15 +144,6 @@ const initHomeParallax = (hub, motion) => {
   window.addEventListener('resize', () => {
     bounds = null;
   }, { passive: true });
-};
-
-const scheduleIdle = (callback, { timeout = 1800 } = {}) => {
-  if ('requestIdleCallback' in window) {
-    window.requestIdleCallback(callback, { timeout });
-    return;
-  }
-
-  window.setTimeout(callback, timeout);
 };
 
 const initMotionBudget = (hub, motion) => {
@@ -204,10 +205,19 @@ export const initEffects = (hub) => {
   hub.classList.add('is-performance-lite');
   const { constrainedDevice } = initMotionBudget(hub, motion);
   markBootComplete(hub);
-  initAmbientCanvas(hub, { constrained: constrainedDevice, motion });
-  initHomeParallax(hub, motion);
 
-  if (!hub.classList.contains('is-ambient-canvas')) scheduleIdle(() => initMeteorShower(hub, motion));
+  const core = hub.querySelector('.hotspot');
+  const coreOffset = { x: 0, y: 0 };
+  const onImpact = () => hub.classList.add('is-core-struck');
+  const clearImpact = () => hub.classList.remove('is-core-struck');
+  core.querySelector('.core-ignition').addEventListener('animationend', clearImpact);
+  hub.addEventListener('byteforge:routechange', clearImpact);
+  motion.addEventListener('change', clearImpact);
+  document.addEventListener('visibilitychange', clearImpact);
+
+  const ambient = initAmbientCanvas(hub, { constrained: constrainedDevice, motion, core, coreOffset, onImpact });
+  if (!ambient) initMeteorShower(hub, core, motion, onImpact);
+  initHomeParallax(hub, motion, coreOffset);
 
   window.addEventListener('pageshow', (event) => {
     if (event.persisted) hub.classList.add('is-route-return');

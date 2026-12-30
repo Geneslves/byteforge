@@ -12,6 +12,7 @@
   pointer-events: none;
   z-index: 1;
   overflow: hidden;
+  transform: var(--parallax-core);
 }
 
 /* 性能优化：减少 filter 和 box-shadow 的使用 */
@@ -32,7 +33,7 @@
     0 0 4px 1.5px rgba(255, 255, 255, 0.9),
     0 0 8px 3px rgba(240, 248, 255, 0.6);
   opacity: 0;
-  animation: meteor-fall linear forwards;
+  animation: meteor-fall cubic-bezier(.35, .22, .7, .61) forwards;
   will-change: transform, opacity;
 }
 
@@ -151,6 +152,32 @@
 @keyframes meteor-impact {
   from { opacity: .92; transform: translate(-50%, -50%) scale(.18); }
   to { opacity: 0; transform: translate(-50%, -50%) scale(1); }
+}
+
+.hotspot {
+  pointer-events: none;
+}
+
+.core-ignition {
+  position: absolute;
+  inset: -90%;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff4dc 0%, #ffd5a9 18%, #ff985a99 37%, #ff985a00 69%);
+  opacity: 0;
+}
+
+.hub-v2[data-theme="light"] .core-ignition {
+  background: radial-gradient(circle, #fff7de 0%, #ffbe76 19%, #d36b4280 40%, #d36b4200 69%);
+}
+
+.is-core-struck:not(.is-motion-reduced) .core-ignition {
+  animation: core-ignition .78s cubic-bezier(.2, .65, .26, 1) both;
+}
+
+@keyframes core-ignition {
+  from { opacity: .48; transform: scale(.32); }
+  12% { opacity: .95; transform: scale(.61); }
+  to { opacity: 0; transform: scale(1.15); }
 }
 
 /* ==================== 星球光晕增强 ==================== */
