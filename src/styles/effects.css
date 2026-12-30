@@ -154,6 +154,43 @@
   to { opacity: 0; transform: translate(-50%, -50%) scale(1); }
 }
 
+[data-pass="flyby"] { --pass-tint: #88c0dc; }
+[data-pass="low"] { --pass-tint: #9bbdb1; }
+.hub-v2[data-theme="light"] [data-pass="flyby"] { --pass-tint: #396e89; }
+.hub-v2[data-theme="light"] [data-pass="low"] { --pass-tint: #487463; }
+
+.meteor-pass {
+  background: var(--pass-tint);
+  box-shadow: 0 0 7px var(--pass-tint);
+  animation-timing-function: linear;
+}
+
+.meteor-pass::before,
+.meteor-pass::after {
+  background: linear-gradient(to right, transparent, var(--pass-tint));
+}
+
+.meteor-pass[data-pass="low"]::before,
+.meteor-pass[data-pass="low"]::after {
+  width: 68px;
+}
+
+.meteor-wake {
+  position: absolute;
+  width: 29px;
+  height: 12px;
+  background:
+    radial-gradient(circle at 22% 52%, var(--pass-tint) 1px, transparent 2.5px),
+    radial-gradient(circle at 48% 30%, var(--pass-tint) 1px, transparent 2px),
+    radial-gradient(circle at 69% 69%, var(--pass-tint) .75px, transparent 1.75px);
+  animation: meteor-wake .62s ease-out both;
+}
+
+@keyframes meteor-wake {
+  from { opacity: .78; transform: translate(-50%, -50%) rotate(var(--meteor-angle)); }
+  to { opacity: 0; transform: translate(-50%, -50%) rotate(var(--meteor-angle)) translateX(17px) scale(1.24); }
+}
+
 .hotspot {
   pointer-events: none;
 }
