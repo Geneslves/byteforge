@@ -20,9 +20,10 @@ runtime/logs/*
 !runtime/logs/.gitkeep
 runtime/tmp/*
 !runtime/tmp/.gitkeep
+backups/
+!runtime/backups/
 runtime/backups/*
 !runtime/backups/.gitkeep
-backups/
 
 # OS files
 .DS_Store
