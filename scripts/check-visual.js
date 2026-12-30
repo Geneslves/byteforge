@@ -19,6 +19,8 @@ const routes = [
   '/search/',
   '/search/?q=vite&collection=logs&category=Engineering&series=Build%20Journal&tag=vite',
   '/academic/',
+  '/infrastructure/',
+  '/documents/meteor-impact-design/',
 ];
 const standaloneRoutes = [
   '/pages/nav.html',
@@ -526,7 +528,7 @@ const checkRouteRender = async (client, origin, route, viewport, browserErrors) 
   if (routePathname === '/archive/' && (!state.archiveIndexText.includes('timeline') || !state.archiveIndexText.includes('category') || !state.archiveIndexText.includes('series') || !state.archiveIndexText.includes('tag'))) {
     errors.push(`${context}: archive index groups are missing`);
   }
-  if (routePathname.startsWith('/documents/') && (!state.documentViewText.includes('collection') || !state.documentViewText.includes('RSS') || !state.documentViewText.includes('Pagefind'))) {
+  if (routePathname.startsWith('/documents/') && (!state.documentViewText.includes('RSS 订阅') || !state.documentViewText.includes('文章反馈'))) {
     errors.push(`${context}: document detail view is missing`);
   }
   if (route.includes('?') && (
@@ -698,7 +700,7 @@ const checkRoutingInteractions = async (client, origin) => {
     check(entryCount() > 0, 'local results were not available while the full-text index was loading');
 
     // This phrase is present in the indexed document bodies, outside local search summaries.
-    searchInput().value = 'stable document target';
+    searchInput().value = 'pg_restore';
     searchInput().dispatchEvent(new Event('input', { bubbles: true }));
     check(entryCount() === 0, 'the full-text test query also matches locally');
     await waitUntil(() => entryCount() > 0, 'Pagefind did not render a full-text-only result');
@@ -744,9 +746,18 @@ const checkCompactReducedMotion = async (client, origin) => {
     if (window.__byteforgeAmbientStats?.targetFps !== 0) fail('reduced-motion canvas should stay still');
     const motion = parseFloat(getComputedStyle(document.querySelector('.planet')).animationDuration);
     if (motion > .001) fail('planet orbit still animates under reduced motion');
-    if ([...document.querySelectorAll('.planet[data-kind="future"]')].some((planet) => !planet.disabled)) {
-      fail('unavailable planets should not be keyboard stops');
+    if (document.querySelectorAll('.planet:enabled').length !== 11) {
+      fail('all 11 planets should lead to published routes');
     }
+
+    const directory = document.querySelector('.home-directory');
+    directory.querySelector('summary').click();
+    const tools = directory.querySelector('a[href="/toolbox/"]');
+    const bounds = tools.getBoundingClientRect();
+    if (!directory.open || !tools.contains(document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2))) {
+      fail('mobile directory does not expose the Toolbox link');
+    }
+    directory.open = false;
 
     links.find((link) => link.pathname === '/search/').click();
     await new Promise(requestAnimationFrame);
@@ -754,6 +765,40 @@ const checkCompactReducedMotion = async (client, origin) => {
     if (!search || search.getBoundingClientRect().top < 0) fail('home shortcut failed to open a readable search view');
     if (getComputedStyle(document.querySelector('[data-route-list]')).overflowY !== 'visible') {
       fail('search results should scroll with the page');
+    }
+  })()`);
+};
+
+const checkMeteorImpact = async (client, origin) => {
+  await client.send('Emulation.setDeviceMetricsOverride', {
+    width: 1365, height: 768, deviceScaleFactor: 1, mobile: false,
+  });
+  await client.send('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }],
+  });
+  await waitForLoad(client, `${origin}/`);
+  await evaluateInteraction(client, `(async () => {
+    if (document.querySelector('.impact-bloom')) throw new Error('the old independent flare still exists');
+    const hit = await new Promise((resolve, reject) => {
+      const deadline = performance.now() + 5500;
+      const sample = () => {
+        const stats = window.__byteforgeAmbientStats;
+        if (stats?.impactEvents > 0) return resolve(stats);
+        if (performance.now() > deadline) return reject(new Error('no meteor impact rendered'));
+        requestAnimationFrame(sample);
+      };
+      sample();
+    });
+    const hub = document.querySelector('.hub-v2');
+    const { x, y } = hit.lastImpact;
+    if (hit.impactEvents > hit.meteorEvents || y < hub.clientHeight * .58
+      || x < hub.clientWidth * .51 || x > hub.clientWidth * .80) {
+      throw new Error('meteor did not hit the expected visible landing area');
+    }
+    document.querySelector('.planet[aria-label="Lab Notes"]').click();
+    await new Promise(requestAnimationFrame);
+    if (location.pathname !== '/lab-notes' || window.__byteforgeAmbientStats.targetFps !== 0) {
+      throw new Error('visiting Lab Notes did not stop the home renderer');
     }
   })()`);
 };
@@ -827,6 +872,7 @@ const runVisualChecks = async () => {
     if (!errors.length) {
       try {
         await checkRoutingInteractions(client, origin);
+        await checkMeteorImpact(client, origin);
         await checkCompactReducedMotion(client, origin);
       } catch (error) {
         errors.push(`routing interactions: ${error.message}`);

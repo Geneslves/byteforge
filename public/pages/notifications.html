@@ -46,16 +46,18 @@
       <div class="layout-grid">
         <section class="panel">
           <h2 class="panel-title">消息</h2>
-          <ul class="notice-list" data-notification-list></ul>
+          <ul class="notice-list" data-notification-list aria-busy="true"></ul>
+          <p class="form-status" data-notification-status role="status"></p>
           <div class="actions">
-            <button class="button" type="button" data-mark-all-read>全部已读</button>
-            <button class="button secondary" type="button" data-clear-notices>重置状态</button>
+            <button class="button" type="button" data-mark-all-read disabled>全部已读</button>
+            <button class="button secondary" type="button" data-clear-notices disabled>重置已读</button>
+            <a class="action-link secondary" href="/changelog/">完整更新记录</a>
           </div>
         </section>
 
         <aside class="panel">
-          <h2 class="panel-title compact">订阅状态</h2>
-          <p class="panel-note">当前版本使用浏览器本地状态记录已读标记。</p>
+          <h2 class="panel-title compact">阅读状态</h2>
+          <p class="panel-note">站点公告对访客开放，已读标记记录在当前浏览器。</p>
           <ul class="detail-list">
             <li><span>用户</span><strong data-user-name>未登录</strong></li>
             <li><span>角色</span><strong data-user-role>guest</strong></li>
@@ -65,7 +67,6 @@
       </div>
     </main>
 
-    <footer class="page-footer">Notification state is local to this browser.</footer>
   </div>
   <script src="/scripts/pages.js"></script>
 </body>

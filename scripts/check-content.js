@@ -59,6 +59,12 @@ for (const entry of publicContentEntries || []) {
   }
 }
 
+for (const article of contentDocuments) {
+  if (article.body.split(/\n\n+/).filter((paragraph) => paragraph.trim()).length < 2) {
+    errors.push(`published article "${article.id}" should include at least two body paragraphs`);
+  }
+}
+
 for (const [collection, entries] of Object.entries(contentCollections)) {
   if (!Array.isArray(entries) || entries.length === 0) {
     errors.push(`content collection "${collection}" should contain entries`);

@@ -1,99 +1,56 @@
 import { initAmbientCanvas } from './ambient-canvas.js';
 
-const createMeteor = (lite = false) => {
-  const meteor = document.createElement('div');
-  meteor.className = lite ? 'meteor meteor-lite' : 'meteor';
+import { createImpactFlight } from './meteor-flight.js';
 
-  const width = window.innerWidth || document.documentElement.clientWidth || 1200;
-  const height = window.innerHeight || document.documentElement.clientHeight || 800;
-  const tailPadding = 220;
-  const edge = Math.random();
-  let startX;
-  let startY;
+const initMeteorShower = (hub, motion) => {
+  const compact = window.matchMedia('(max-width: 900px)');
+  const container = document.createElement('div');
+  container.className = 'meteor-container';
+  container.setAttribute('aria-hidden', 'true');
+  hub.appendChild(container);
+  let timer;
 
-  if (edge < 0.72) {
-    startX = Math.random() * (width * 0.88) - tailPadding * 0.35;
-    startY = -tailPadding;
-  } else {
-    startX = -tailPadding;
-    startY = Math.random() * (height * 0.46) - tailPadding * 0.25;
-  }
+  const canAnimate = () => !motion.matches && !document.hidden && !hub.classList.contains('is-content-route');
 
-  const travel = Math.max(width - startX, height - startY) + tailPadding;
-  const duration = Math.max(1.15, Math.min(2.35, travel / 760 + Math.random() * 0.35));
-  const scale = Math.random() * 0.5 + 0.7;
+  const sync = () => {
+    clearTimeout(timer);
+    container.replaceChildren();
+    if (canAnimate()) timer = setTimeout(spawn, 1600);
+  };
 
-  meteor.style.left = `${startX}px`;
-  meteor.style.top = `${startY}px`;
-  meteor.style.setProperty('--meteor-travel-x', `${travel}px`);
-  meteor.style.setProperty('--meteor-travel-y', `${travel}px`);
-  meteor.style.setProperty('--meteor-scale', scale.toFixed(2));
-  meteor.style.animationDuration = `${duration}s`;
-  meteor.dataset.duration = String(duration);
-
-  return meteor;
-};
-
-const initMeteorShower = (hub) => {
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (reducedMotion) return;
-
-  // DOM 流星已被 Canvas 流星取代，这里保留轻量级版本作为补充
-  const hasCanvas = hub.classList.contains('is-ambient-canvas');
-  if (hasCanvas) return; // Canvas 已经处理流星，跳过 DOM 版本
-
-  let container = document.querySelector('.meteor-container');
-  if (!container) {
-    container = document.createElement('div');
-    container.className = 'meteor-container';
-    hub.appendChild(container);
-  }
-
-  const isMobile = window.matchMedia('(max-width: 760px)').matches;
-  const constrainedDevice =
-    window.matchMedia('(update: slow)').matches ||
-    (Number.isFinite(navigator.deviceMemory) && navigator.deviceMemory <= 4);
-  const lite = constrainedDevice || isMobile;
-
-  const spawnMeteor = () => {
-    const meteor = createMeteor(lite);
+  const spawn = () => {
+    if (!canAnimate()) return;
+    const flight = createImpactFlight(hub.clientWidth, hub.clientHeight, compact.matches);
+    const meteor = document.createElement('div');
+    meteor.className = 'meteor meteor-lite';
+    meteor.style.left = `${flight.x - 2}px`;
+    meteor.style.top = `${flight.y - 2}px`;
+    meteor.style.setProperty('--meteor-travel-x', `${flight.endX - flight.x}px`);
+    meteor.style.setProperty('--meteor-travel-y', `${flight.endY - flight.y}px`);
+    meteor.style.setProperty('--meteor-angle', `${Math.atan2(flight.directionY, flight.directionX)}rad`);
+    meteor.style.animationDuration = `${flight.duration}s`;
     container.appendChild(meteor);
-    const duration = Number(meteor.dataset.duration) || 1.6;
-    setTimeout(() => meteor.remove(), (duration + 0.3) * 1000);
+    meteor.addEventListener('animationend', () => {
+      meteor.remove();
+      if (!canAnimate()) return;
+      const impact = document.createElement('div');
+      impact.className = 'meteor-impact';
+      impact.style.left = `${flight.endX}px`;
+      impact.style.top = `${flight.endY}px`;
+      container.appendChild(impact);
+      impact.addEventListener('animationend', () => impact.remove(), { once: true });
+    }, { once: true });
+    timer = setTimeout(spawn, compact.matches ? 5900 : 4900);
   };
 
-  const meteorBurst = () => {
-    const burstCount = isMobile ? 1 : Math.floor(Math.random() * 2) + 1;
-    for (let i = 0; i < burstCount; i += 1) {
-      setTimeout(spawnMeteor, Math.random() * 1200);
-    }
-  };
-
-  const continuousMeteors = () => {
-    spawnMeteor();
-    const delay = isMobile
-      ? Math.random() * 10000 + 15000
-      : Math.random() * 8000 + 12000;
-    setTimeout(continuousMeteors, delay);
-  };
-
-  const scheduleBurst = () => {
-    const delay = isMobile
-      ? Math.random() * 22000 + 35000
-      : Math.random() * 20000 + 28000;
-    setTimeout(() => {
-      meteorBurst();
-      scheduleBurst();
-    }, delay);
-  };
-
-  setTimeout(continuousMeteors, 8000);
-  scheduleBurst();
+  motion.addEventListener('change', sync);
+  document.addEventListener('visibilitychange', sync);
+  hub.addEventListener('byteforge:routechange', sync);
+  window.addEventListener('resize', sync, { passive: true });
+  sync();
 };
 
-const initHomeParallax = (hub) => {
-  const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-
+const initHomeParallax = (hub, motion) => {
   const current = { x: 0, y: 0 };
   const target = { x: 0, y: 0 };
   const fallbackLayers = hub.classList.contains('is-ambient-canvas') ? [] : [
@@ -188,17 +145,20 @@ const scheduleIdle = (callback, { timeout = 1800 } = {}) => {
   window.setTimeout(callback, timeout);
 };
 
-const initMotionBudget = (hub) => {
+const initMotionBudget = (hub, motion) => {
   const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
-  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const constrainedDevice =
     window.matchMedia('(update: slow)').matches ||
     connection?.saveData === true ||
     (Number.isFinite(navigator.deviceMemory) && navigator.deviceMemory <= 4) ||
     (Number.isFinite(navigator.hardwareConcurrency) && navigator.hardwareConcurrency <= 4);
 
-  hub.classList.toggle('is-motion-reduced', prefersReducedMotion);
-  hub.classList.toggle('is-ambient-lite', constrainedDevice && !prefersReducedMotion);
+  const syncMotion = () => {
+    hub.classList.toggle('is-motion-reduced', motion.matches);
+    hub.classList.toggle('is-ambient-lite', constrainedDevice && !motion.matches);
+  };
+  motion.addEventListener('change', syncMotion);
+  syncMotion();
 
   const syncVisibility = () => {
     hub.classList.toggle('is-page-hidden', document.hidden);
@@ -226,17 +186,28 @@ const markBootComplete = (hub) => {
 };
 
 export const initEffects = (hub) => {
+  const systemMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const motion = new EventTarget();
+  Object.defineProperty(motion, 'matches', {
+    get: () => systemMotion.matches || localStorage.getItem('byteforge:reduced-motion') === '1',
+  });
+  const syncMotion = () => motion.dispatchEvent(new Event('change'));
+  const syncReading = () => hub.classList.toggle(
+    'is-compact-reading', localStorage.getItem('byteforge:compact-mode') === '1',
+  );
+  systemMotion.addEventListener('change', syncMotion);
+  window.addEventListener('storage', (event) => {
+    if (!event.key || event.key === 'byteforge:reduced-motion') syncMotion();
+    if (!event.key || event.key === 'byteforge:compact-mode') syncReading();
+  });
+  syncReading();
   hub.classList.add('is-performance-lite');
-  const { constrainedDevice } = initMotionBudget(hub);
+  const { constrainedDevice } = initMotionBudget(hub, motion);
   markBootComplete(hub);
-  initAmbientCanvas(hub, { constrained: constrainedDevice });
-  initHomeParallax(hub);
+  initAmbientCanvas(hub, { constrained: constrainedDevice, motion });
+  initHomeParallax(hub, motion);
 
-  // 初始化 DOM 流星（仅在 Canvas 不可用时）
-  const hasCanvas = hub.classList.contains('is-ambient-canvas');
-  if (!hasCanvas) {
-    initMeteorShower(hub);
-  }
+  if (!hub.classList.contains('is-ambient-canvas')) scheduleIdle(() => initMeteorShower(hub, motion));
 
   window.addEventListener('pageshow', (event) => {
     if (event.persisted) hub.classList.add('is-route-return');

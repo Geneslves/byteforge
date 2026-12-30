@@ -4,7 +4,7 @@
   border-top: 1px solid rgba(var(--fg-alt), 0.12);
 }
 
-.document-feedback h3 {
+.document-feedback h2 {
   font-size: 18px;
   margin: 0 0 16px;
   color: var(--fg);

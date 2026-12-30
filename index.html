@@ -182,11 +182,27 @@
           <h1><span>byte</span>Forge()</h1>
           <p class="slogan">构筑于代码与协议之上的数字熔炉。</p>
         </div>
-        <nav class="home-links" aria-label="内容入口">
-          <a class="home-link home-link-primary" href="/logs/">阅读日志 <span aria-hidden="true">↗</span></a>
-          <a class="home-link" href="/archive/">内容归档</a>
-          <a class="home-link" href="/search/">搜索</a>
-        </nav>
+        <div class="home-navigation">
+          <nav class="home-links" aria-label="内容入口">
+            <a class="home-link home-link-primary" href="/logs/">阅读日志 <span aria-hidden="true">↗</span></a>
+            <a class="home-link" href="/archive/">归档</a>
+            <a class="home-link" href="/search/">搜索</a>
+          </nav>
+          <details class="home-directory">
+            <summary>浏览全部栏目</summary>
+            <nav aria-label="全部栏目">
+              <a href="/dev-ai/">开发与 AI</a>
+              <a href="/academic/">学术札记</a>
+              <a href="/snippets/">代码片段</a>
+              <a href="/toolbox/">工具箱</a>
+              <a href="/deployments/">项目部署</a>
+              <a href="/infrastructure/">基础设施</a>
+              <a href="/lab-notes/">实验笔记</a>
+              <a href="/changelog/">更新记录</a>
+              <a href="/rss.xml">RSS 订阅</a>
+            </nav>
+          </details>
+        </div>
       </div>
     
       <div class="stage">
@@ -199,23 +215,20 @@
         <div class="edge-particle" style="--from-x:45%;--from-y:-8%;--s:4px;--c:#fe8019;--tx:25px;--ty:355px;--trail:112px;--trail-r:88deg;--t:1.95s;--d:1.7s"></div>
         <div class="edge-particle" style="--from-x:54%;--from-y:108%;--s:3px;--c:#8ec07c;--tx:-30px;--ty:-360px;--trail:118px;--trail-r:-90deg;--t:2.15s;--d:2s"></div>
     
-        <div class="impact-bloom" style="--x:-18px;--y:20px;--s:26px;--t:2.7s;--d:.4s"></div>
-        <div class="impact-bloom" style="--x:44px;--y:-28px;--s:20px;--t:3.2s;--d:1.6s"></div>
-        <div class="impact-bloom" style="--x:-62px;--y:-18px;--s:18px;--t:3.8s;--d:2.5s"></div>
       </div>
     
       <div class="orbit-layer">
         <button class="planet" style="--a:6deg;--r:214px;--mobile-r:140px;--size:13px;--color:#8ec07c;--speed:12s;--phase:-1.9s" aria-label="Infrastructure"><span>Infrastructure</span></button>
         <button class="planet" style="--a:42deg;--r:268px;--mobile-r:168px;--size:12px;--color:#83a598;--speed:16s;--phase:-9.4s" aria-label="Logs"><span>Logs / Posts</span></button>
         <button class="planet" style="--a:82deg;--r:326px;--mobile-r:196px;--size:16px;--color:#fe8019;--speed:18s;--phase:-4.7s" aria-label="Dev and AI"><span>Dev &amp; AI</span></button>
-        <button class="planet" data-kind="future" style="--a:124deg;--r:388px;--mobile-r:240px;--size:14px;--color:#d3869b;--speed:26s;--phase:-17.6s" aria-label="Snippets"><span>Snippets</span></button>
+        <button class="planet" style="--a:124deg;--r:388px;--mobile-r:240px;--size:14px;--color:#d3869b;--speed:26s;--phase:-17.6s" aria-label="Snippets"><span>Snippets</span></button>
         <button class="planet" style="--a:166deg;--r:246px;--mobile-r:154px;--size:12px;--color:#fabd2f;--speed:24s;--phase:-7.8s" aria-label="Academic"><span>Academic</span></button>
         <button class="planet" style="--a:204deg;--r:350px;--mobile-r:212px;--size:14px;--color:#b8bb26;--speed:21s;--phase:-13.2s" aria-label="Deployments"><span>Deployments</span></button>
         <button class="planet" style="--a:238deg;--r:420px;--mobile-r:254px;--size:11px;--color:#83a598;--speed:30s;--phase:-22.4s" aria-label="Search"><span>Search Core</span></button>
         <button class="planet" style="--a:274deg;--r:302px;--mobile-r:182px;--size:10px;--color:#d3869b;--speed:34s;--phase:-3.6s" aria-label="Knowledge Base"><span>Archive Map</span></button>
-        <button class="planet" data-kind="future" style="--a:308deg;--r:184px;--mobile-r:126px;--size:9px;--color:#fabd2f;--speed:14s;--phase:-10.1s" aria-label="Toolbox"><span>Toolbox</span></button>
-        <button class="planet" data-kind="future" style="--a:336deg;--r:374px;--mobile-r:226px;--size:10px;--color:#8ec07c;--speed:19s;--phase:-5.9s" aria-label="Lab Notes"><span>Lab Notes</span></button>
-        <button class="planet" data-kind="future" style="--a:358deg;--r:454px;--mobile-r:268px;--size:9px;--color:#fe8019;--speed:38s;--phase:-28.7s" aria-label="Changelog"><span>Changelog</span></button>
+        <button class="planet" style="--a:308deg;--r:184px;--mobile-r:126px;--size:9px;--color:#fabd2f;--speed:14s;--phase:-10.1s" aria-label="Toolbox"><span>Toolbox</span></button>
+        <button class="planet" style="--a:336deg;--r:374px;--mobile-r:226px;--size:10px;--color:#8ec07c;--speed:19s;--phase:-5.9s" aria-label="Lab Notes"><span>Lab Notes</span></button>
+        <button class="planet" style="--a:358deg;--r:454px;--mobile-r:268px;--size:9px;--color:#fe8019;--speed:38s;--phase:-28.7s" aria-label="Changelog"><span>Changelog</span></button>
       </div>
     
       <nav class="cli-nav" aria-label="站点工具">

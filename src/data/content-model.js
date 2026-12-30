@@ -4,6 +4,8 @@ import { archiveEntries } from './collections/archive.js';
 import { devAiEntries } from './collections/dev-ai.js';
 import { snippetsEntries } from './collections/snippets.js';
 import { academicEntries } from './collections/academic.js';
+import { changelogEntries, infrastructureEntries, labEntries, toolboxEntries } from './collections/observatory.js';
+import { articleBodies } from './collections/article-bodies.js';
 
 export const contentCollections = {
   logs: logEntries,
@@ -12,6 +14,10 @@ export const contentCollections = {
   'dev-ai': devAiEntries,
   snippets: snippetsEntries,
   academic: academicEntries,
+  infrastructure: infrastructureEntries,
+  toolbox: toolboxEntries,
+  'lab-notes': labEntries,
+  changelog: changelogEntries,
 };
 
 export const collectionMetadata = {
@@ -21,6 +27,10 @@ export const collectionMetadata = {
   'dev-ai': { label: 'Dev & AI', category: 'Workflow', series: 'AI Development' },
   snippets: { label: 'Snippets', category: 'Patterns', series: 'Engineering Snippets' },
   academic: { label: 'Academic', category: 'Research', series: 'Academic Notes' },
+  infrastructure: { label: '基础设施', category: 'Engineering', series: 'Site Operations' },
+  toolbox: { label: '工具箱', category: 'Patterns', series: 'Practical Guides' },
+  'lab-notes': { label: '实验笔记', category: 'Engineering', series: 'Motion Lab' },
+  changelog: { label: '更新记录', category: 'Projects', series: 'Release Notes' },
 };
 
 const buildSearchableText = (entry, metadata, collection) => [
@@ -48,14 +58,8 @@ const withCollection = (collection, entries) =>
     searchableText: buildSearchableText(entry, collectionMetadata[collection], collection),
   }));
 
-export const allContentEntries = [
-  ...withCollection('logs', logEntries),
-  ...withCollection('deployments', deploymentEntries),
-  ...withCollection('archive', archiveEntries),
-  ...withCollection('dev-ai', devAiEntries),
-  ...withCollection('snippets', snippetsEntries),
-  ...withCollection('academic', academicEntries),
-];
+export const allContentEntries = Object.entries(contentCollections)
+  .flatMap(([collection, entries]) => withCollection(collection, entries));
 
 export const publicContentEntries = allContentEntries.filter((entry) => entry.status === 'published');
 
@@ -63,13 +67,7 @@ export const searchEntries = publicContentEntries;
 
 const getPublishedAt = (entry) => entry.meta.match(/\d{4}-\d{2}-\d{2}/)?.[0] || '2026-06-09';
 
-const buildDocumentBody = (entry) => [
-  entry.text,
-  `This document belongs to the ${entry.collection} collection, ${entry.category} category, and ${entry.series} series.`,
-  `Tags: ${(entry.tags || []).join(', ')}.`,
-  'Pagefind source: this entity page is the stable document target for future static full-text indexing.',
-  'RSS source: this entity page is also the canonical item URL for feed generation.',
-].join('\n\n');
+const getBody = (entry) => (entry.body || articleBodies[entry.id] || []).join('\n\n');
 
 export const contentDocuments = searchEntries.map((entry) => ({
   id: entry.id,
@@ -80,8 +78,9 @@ export const contentDocuments = searchEntries.map((entry) => ({
   sourceHref: entry.sourceHref,
   title: entry.title,
   summary: entry.text,
-  body: buildDocumentBody(entry),
+  body: getBody(entry),
   collection: entry.collection,
+  collectionLabel: collectionMetadata[entry.collection].label,
   category: entry.category,
   series: entry.series,
   tags: entry.tags,
@@ -91,7 +90,7 @@ export const contentDocuments = searchEntries.map((entry) => ({
 
 export const documentRoutes = Object.fromEntries(contentDocuments.map((document) => [document.path, document]));
 
-export const rssItems = contentDocuments.map((document) => ({
+export const rssItems = [...contentDocuments].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)).map((document) => ({
   title: document.title,
   url: document.url,
   description: document.summary,
@@ -127,6 +126,8 @@ export const searchIndexDocuments = searchEntries.map((entry) => ({
   url: entry.href,
   title: entry.title,
   excerpt: entry.text,
+  publishedAt: getPublishedAt(entry),
+  publishedAt: getPublishedAt(entry),
   collection: entry.collection,
   category: entry.category,
   series: entry.series,

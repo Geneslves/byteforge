@@ -25,56 +25,53 @@ export const renderEntries = (entries, emptyText = 'No entries.') => {
   `;
 };
 
-export const renderDocumentDetail = (document, sourcePath) => {
+export const renderDocumentDetail = (document, sourcePath, { interactive = true } = {}) => {
   const tagList = document.tags || [];
 
   return `
     <article class="document-view" data-document-view data-pagefind-body>
       <div class="route-kicker">
         <span>>_ ~/documents/${escapeHtml(document.id)}</span>
-        <button class="route-back" type="button" data-back-button>← 返回上一页</button>
+        ${interactive
+          ? '<button class="route-back" type="button" data-back-button>← 返回上一页</button>'
+          : '<a class="route-back" href="/">← 首页</a>'}
       </div>
-      <p class="document-kicker">${escapeHtml(document.collection)} collection</p>
-      <h1 class="route-title document-title">${escapeHtml(document.title)}</h1>
+      <h1 class="route-title document-title" data-pagefind-meta="title">${escapeHtml(document.title)}</h1>
       <div class="route-meta document-meta" data-route-meta>
-        <span>${escapeHtml(document.collection)} collection</span>
-        <span>${escapeHtml(document.category)} category</span>
-        <span>${escapeHtml(document.series)} series</span>
-        <span>${escapeHtml(document.publishedAt)}</span>
-        <span>${escapeHtml(tagList.length)} tags</span>
+        <a href="${escapeHtml(sourcePath)}" data-pagefind-filter="collection[data-collection]" data-collection="${escapeHtml(document.collection)}">${escapeHtml(document.collectionLabel)}</a>
+        <span data-pagefind-filter="category">${escapeHtml(document.category)}</span>
+        <span data-pagefind-filter="series">${escapeHtml(document.series)}</span>
+        <time datetime="${escapeHtml(document.publishedAt)}">${escapeHtml(document.publishedAt)}</time>
       </div>
       <p class="route-summary document-summary">${escapeHtml(document.summary)}</p>
       <div class="document-body">
         ${document.body.split(/\n\n+/).map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`).join('')}
       </div>
-      <div class="route-tags document-tags" aria-label="Tags">
-        ${tagList.map((tag) => `<span>${escapeHtml(tag)}</span>`).join('')}
-      </div>
-      <div class="document-pipeline" aria-label="Indexing pipeline">
-        <span>Pagefind document target</span>
-        <span>RSS item source</span>
+      <div class="route-tags document-tags" aria-label="文章标签">
+        ${tagList.map((tag) => `<a href="/search/?${escapeHtml(new URLSearchParams({ tag }).toString())}" data-pagefind-filter="tag">${escapeHtml(tag)}</a>`).join('')}
       </div>
       <div class="document-actions">
-        <button class="route-back" type="button" data-back-button>← 返回上一页</button>
-        <a class="route-back" href="${escapeHtml(sourcePath)}">查看 ${escapeHtml(document.collection)} 集合</a>
-        <a class="route-back" href="/search/?${escapeHtml(new URLSearchParams({ q: document.title }).toString())}">搜索相关内容</a>
+        <a class="route-back" href="${escapeHtml(sourcePath)}">浏览${escapeHtml(document.collectionLabel)}</a>
+        <a class="route-back" href="/rss.xml">RSS 订阅</a>
       </div>
 
-      <div class="document-feedback">
-        <h3>💬 留下你的想法</h3>
+      ${interactive ? `<div class="document-feedback" data-pagefind-ignore>
+        <h2>文章反馈</h2>
         <form data-feedback-form>
           <textarea
+            aria-label="反馈内容"
             placeholder="觉得这篇文章怎么样？有什么建议或问题？（2-1000 字符）"
+            minlength="2"
             maxlength="1000"
             rows="4"
             required
           ></textarea>
           <div class="feedback-actions">
             <button type="submit">提交反馈</button>
-            <span data-status></span>
+            <span data-status role="status"></span>
           </div>
         </form>
-      </div>
+      </div>` : ''}
     </article>
   `;
 };

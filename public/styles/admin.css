@@ -618,6 +618,34 @@ body {
   font-size: 13px;
 }
 
+.event-row {
+  display: grid;
+  grid-template-columns: minmax(0, 14rem) auto minmax(0, 1fr);
+  gap: .75rem;
+  padding: .8rem 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.events-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: .7rem;
+  margin-top: 1rem;
+}
+
+@media (max-width: 650px) {
+  .event-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .event-row span {
+    grid-column: 1 / -1;
+  }
+}
+
 .activity-item .date {
   color: var(--text-muted);
 }

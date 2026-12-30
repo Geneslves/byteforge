@@ -264,7 +264,7 @@ if (!existsSync(productionDocsPath)) {
 
 // Check admin API endpoints
 const adminDir = 'functions/api/admin';
-const requiredAdminFunctions = ['feedback.js', 'analytics.js', 'content-stats.js', 'settings.js', 'users.js'];
+const requiredAdminFunctions = ['feedback.js', 'analytics.js', 'content-stats.js', 'events.js', 'settings.js', 'users.js'];
 const requiredAdminSubdirs = ['functions/api/admin/feedback'];
 
 if (!existsSync(adminDir)) {

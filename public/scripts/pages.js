@@ -159,29 +159,11 @@ function initAccountPage() {
   }
 }
 
-const DEFAULT_NOTICES = [
-  {
-    id: 'release-pages',
-    title: '独立页面入口已加入导航中心',
-    body: '个人中心、账号设置、通知、帮助、关于和联系页面现在可直接访问。',
-    time: '系统通知',
-  },
-  {
-    id: 'auth-session',
-    title: '账号页支持会话自检',
-    body: '登录后可在账号设置页请求 /api/auth/me 校验当前令牌。',
-    time: '账号安全',
-  },
-  {
-    id: 'feedback-channel',
-    title: '反馈表单接入公开接口',
-    body: '联系页面会把反馈提交到 /api/feedback，并保留 mailto 备用入口。',
-    time: '站点反馈',
-  },
-];
+let siteNotices = [];
 
 function readNoticeState() {
-  return new Set(safeParse(localStorage.getItem(NOTIFICATION_KEY), []));
+  const saved = safeParse(localStorage.getItem(NOTIFICATION_KEY), []);
+  return new Set(Array.isArray(saved) ? saved : []);
 }
 
 function writeNoticeState(readIds) {
@@ -192,32 +174,60 @@ function renderNotifications() {
   const list = document.querySelector('[data-notification-list]');
   if (!list) return;
   const readIds = readNoticeState();
-  list.innerHTML = '';
+  list.replaceChildren();
 
-  for (const notice of DEFAULT_NOTICES) {
+  for (const notice of siteNotices) {
     const item = document.createElement('li');
     item.className = `notice-item${readIds.has(notice.id) ? ' read' : ''}`;
     item.innerHTML = `
-      <button class="notice-action" type="button" aria-pressed="${readIds.has(notice.id)}">
+      <a class="notice-action">
         <span class="notice-dot" aria-hidden="true"></span>
         <span>
-          <strong class="notice-title">${notice.title}</strong>
-          <span class="notice-copy">${notice.body}</span>
+          <strong class="notice-title"></strong>
+          <span class="notice-copy"></span>
         </span>
-        <span class="notice-time">${notice.time}</span>
-      </button>
+        <time class="notice-time"></time>
+      </a>
     `;
-    item.querySelector('.notice-action').addEventListener('click', () => {
+    const link = item.querySelector('.notice-action');
+    link.href = '/documents/' + encodeURIComponent(notice.id) + '/';
+    item.querySelector('.notice-title').textContent = notice.title;
+    item.querySelector('.notice-copy').textContent = notice.excerpt;
+    const time = item.querySelector('time');
+    time.dateTime = time.textContent = notice.publishedAt;
+    link.addEventListener('click', () => {
       readIds.add(notice.id);
       writeNoticeState(readIds);
-      renderNotifications();
+      item.classList.add('read');
+      setText('[data-unread-count]', String(siteNotices.filter(({ id }) => !readIds.has(id)).length));
     });
     list.appendChild(item);
   }
 
-  const unread = DEFAULT_NOTICES.filter((notice) => !readIds.has(notice.id)).length;
+  const unread = siteNotices.filter((notice) => !readIds.has(notice.id)).length;
   setText('[data-unread-count]', String(unread));
-  setText('[data-total-count]', String(DEFAULT_NOTICES.length));
+  setText('[data-total-count]', String(siteNotices.length));
+}
+
+async function loadNotifications() {
+  const list = document.querySelector('[data-notification-list]');
+  setText('[data-notification-status]', '正在读取站点公告…');
+  try {
+    const response = await fetch('/search-index.json');
+    if (!response.ok) throw new Error('notification index unavailable');
+    const { documents } = await response.json();
+    siteNotices = documents.filter(({ collection }) => collection === 'changelog')
+      .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)).slice(0, 10);
+    renderNotifications();
+    setText('[data-notification-status]', siteNotices.length ? '' : '暂无公告。');
+    for (const button of document.querySelectorAll('[data-mark-all-read], [data-clear-notices]')) {
+      button.disabled = siteNotices.length === 0;
+    }
+  } catch {
+    setText('[data-notification-status]', '暂时无法读取公告，可查看完整更新记录。');
+  } finally {
+    list.setAttribute('aria-busy', 'false');
+  }
 }
 
 async function checkHealth() {
@@ -364,7 +374,7 @@ function bindActions() {
 
   document.querySelectorAll('[data-mark-all-read]').forEach((button) => {
     button.addEventListener('click', () => {
-      writeNoticeState(new Set(DEFAULT_NOTICES.map((notice) => notice.id)));
+      writeNoticeState(new Set(siteNotices.map((notice) => notice.id)));
       renderNotifications();
     });
   });
@@ -390,7 +400,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const page = document.body.dataset.page;
   if (page === 'profile') initProfilePage();
   if (page === 'account') initAccountPage();
-  if (page === 'notifications') renderNotifications();
+  if (page === 'notifications') loadNotifications();
   if (page === 'help') checkHealth();
   if (page === 'contact') initContactPage();
 });

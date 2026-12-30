@@ -173,12 +173,12 @@ expectNotIncludes(
 );
 expectIncludes(
   effectsModule,
-  "classList.toggle('is-motion-reduced', prefersReducedMotion)",
+  "classList.toggle('is-motion-reduced', motion.matches)",
   'reduced motion should follow the explicit user preference'
 );
 expectIncludes(
   effectsModule,
-  "classList.toggle('is-ambient-lite', constrainedDevice && !prefersReducedMotion)",
+  "classList.toggle('is-ambient-lite', constrainedDevice && !motion.matches)",
   'constrained devices should keep smooth ambient motion without disabling it'
 );
 

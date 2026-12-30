@@ -11,9 +11,9 @@
 }
 
 .left-panel-container {
-  inset: 27% auto auto var(--page-gutter);
+  inset: 24% auto auto var(--page-gutter);
   width: min(39vw, 34rem);
-  gap: 30px;
+  gap: 24px;
 }
 
 .brand-block .logo-tag {
@@ -24,7 +24,7 @@
 }
 
 .brand-block h1 {
-  font-size: clamp(2.6rem, 5.65vw, 5.65rem);
+  font-size: clamp(2.6rem, 4.5vw, 4.75rem);
   font-weight: 600;
   letter-spacing: -.075em;
   line-height: 1.04;
@@ -44,6 +44,55 @@
   flex-wrap: wrap;
   gap: 8px;
   pointer-events: auto;
+}
+
+.home-directory {
+  position: relative;
+  width: fit-content;
+  margin-top: 6px;
+  pointer-events: auto;
+}
+
+.home-directory summary {
+  display: list-item;
+  padding-block: 10px;
+  color: var(--dim);
+  font-size: .84rem;
+  cursor: pointer;
+}
+
+.home-directory summary:hover {
+  color: var(--fg);
+}
+
+.home-directory nav {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(5.5em, 1fr));
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--page-gutter));
+  max-height: min(42svh, 18rem);
+  overflow: auto;
+  padding: 6px;
+  border: 1px solid var(--surface-line);
+  border-radius: 8px;
+  background: var(--bg0);
+  box-shadow: 0 12px 22px rgba(0, 0, 0, .21);
+}
+
+.home-directory a {
+  display: block;
+  padding: 10px;
+  color: var(--fg);
+  border-radius: 4px;
+  font-size: .83rem;
+  text-decoration: none;
+}
+
+.home-directory a:hover {
+  background: rgba(var(--fg-alt), .09);
 }
 
 .home-link {
@@ -79,6 +128,7 @@
 }
 
 .home-link:focus-visible,
+.home-directory :is(a, summary):focus-visible,
 .cli-nav :is(a, button):focus-visible,
 .route-view :is(a, button, select, summary):focus-visible {
   outline: 2px solid var(--action-accent);
@@ -151,6 +201,46 @@
   max-width: 46rem;
   padding: 0;
   min-height: 0;
+}
+
+.document-meta a,
+.document-tags a {
+  color: var(--fg);
+  text-underline-offset: .2em;
+}
+
+.document-tags a {
+  padding: 5px 9px;
+  border-radius: 4px;
+  border: 1px solid var(--surface-line);
+  font-size: .79rem;
+  text-decoration: none;
+}
+
+.document-tags a:hover {
+  border-color: var(--action-accent);
+}
+
+.is-compact-reading .document-body p {
+  margin-block: .65em;
+  line-height: 1.55;
+}
+
+.is-compact-reading .route-entry {
+  padding-block: .65rem;
+}
+
+.hub-v2.is-motion-reduced *,
+.hub-v2.is-motion-reduced *::before,
+.hub-v2.is-motion-reduced *::after {
+  animation-duration: .001ms !important;
+  animation-delay: 0ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: .001ms !important;
+}
+
+.hub-v2.is-motion-reduced .boot-sequence {
+  display: none;
 }
 
 .route-heading {
@@ -278,7 +368,12 @@
   }
 
   .brand-block h1 {
-    font-size: clamp(2.95rem, 10vw, 5.2rem);
+    font-size: clamp(2.65rem, 8.5vw, 4.65rem);
+  }
+
+  .home-directory nav {
+    top: auto;
+    bottom: 100%;
   }
 
   .planet {
