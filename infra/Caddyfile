@@ -2,13 +2,10 @@
 	admin 127.0.0.1:2019
 }
 
-(byteforge_proxy) {
-	encode zstd gzip
-	reverse_proxy 127.0.0.1:{args[0]} {
-		health_uri /api/health/ready
-		health_interval 30s
-		health_timeout 5s
-	}
+(byteforge_health) {
+	health_uri /api/health/ready
+	health_interval 30s
+	health_timeout 5s
 }
 
 thebyte.tech {
@@ -16,7 +13,10 @@ thebyte.tech {
 }
 
 www.thebyte.tech {
-	import byteforge_proxy 3000
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3000 {
+		import byteforge_health
+	}
 	log {
 		output file /var/log/caddy/byteforge-production-access.log {
 			roll_size 50MiB
@@ -29,7 +29,10 @@ www.thebyte.tech {
 
 staging.thebyte.tech {
 	header X-Robots-Tag "noindex, nofollow, noarchive"
-	import byteforge_proxy 3001
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3001 {
+		import byteforge_health
+	}
 	log {
 		output file /var/log/caddy/byteforge-staging-access.log {
 			roll_size 25MiB
