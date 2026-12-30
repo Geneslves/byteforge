@@ -65,6 +65,8 @@ jobs:
   deploy_staging:
     name: Deploy and smoke staging
     needs: publish
+    # Enable after staging and production deployment credentials are configured.
+    if: ${{ vars.BYTEFORGE_AUTO_DEPLOY == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     concurrency: deploy-staging
