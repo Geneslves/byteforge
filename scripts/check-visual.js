@@ -747,6 +747,10 @@ const checkCompactReducedMotion = async (client, origin) => {
       fail('home shortcuts must be icons with accessible names');
     }
     if (window.__byteforgeAmbientStats?.targetFps !== 0) fail('reduced-motion canvas should stay still');
+    const ambient = window.__byteforgeAmbientStats;
+    if (ambient.constellationIndex !== 0 || ambient.lastPasses.flyby || ambient.lastPasses.low) {
+      fail('reduced motion should show a static star chart without flybys');
+    }
     if (getComputedStyle(document.querySelector('.logo-tag'), '::after').animationName !== 'none'
       || getComputedStyle(document.querySelector('.core-ignition')).animationName !== 'none') {
       fail('the terminal cursor or core ignition is active under reduced motion');
@@ -836,10 +840,53 @@ const checkMeteorImpact = async (client, origin, viewport, fallback = false) => 
           throw new Error('canvas meteor did not land at the core');
         }
       }
+    })()`);
+
+    for (const kind of ['flyby', 'low']) {
+      await evaluateInteraction(client, `(async () => {
+        const hub = document.querySelector('.hub-v2');
+        const scene = hub.getBoundingClientRect();
+        const kind = '${kind}';
+        const fallback = ${fallback};
+        const deadline = performance.now() + 4400;
+        while (performance.now() < deadline) {
+          const stats = window.__byteforgeAmbientStats;
+          const wake = hub.querySelector('.meteor-wake[data-pass="' + kind + '"]');
+          const bounds = wake?.getBoundingClientRect();
+          const point = fallback
+            ? bounds && { x: bounds.x + bounds.width / 2 - scene.x, y: bounds.y + bounds.height / 2 - scene.y }
+            : stats.lastPasses[kind];
+          if (point) {
+            const x = point.x / scene.width;
+            const y = point.y / scene.height;
+            const inLane = kind === 'flyby' ? x > .9 && y < .45 : x < .32 && y > .49 && y < .86;
+            if (!inLane || hub.classList.contains('is-core-struck') || (stats && stats.impactEvents !== 1)) {
+              throw new Error(kind + ' should leave a wake away from the core without igniting it');
+            }
+            return;
+          }
+          await new Promise(requestAnimationFrame);
+        }
+        throw new Error('No visible wake for ' + kind);
+      })()`);
+    }
+
+    if (!fallback) {
+      await evaluateInteraction(client, `(async () => {
+        const deadline = performance.now() + 4200;
+        while (window.__byteforgeAmbientStats.constellationIndex === 0 && performance.now() < deadline) {
+          await new Promise(requestAnimationFrame);
+        }
+        if (window.__byteforgeAmbientStats.constellationIndex === 0) throw new Error('Constellations did not rotate');
+      })()`);
+    }
+
+    await evaluateInteraction(client, `(async () => {
+      const hub = document.querySelector('.hub-v2');
       document.querySelector('.planet[aria-label="Lab Notes"]').click();
       await new Promise(requestAnimationFrame);
       if (location.pathname !== '/lab-notes' || hub.classList.contains('is-core-struck')
-        || (fallback ? hub.querySelector('.meteor-impact') : window.__byteforgeAmbientStats.targetFps !== 0)) {
+        || (${fallback} ? hub.querySelector('.meteor-container > *') : window.__byteforgeAmbientStats.targetFps !== 0)) {
         throw new Error('visiting Lab Notes did not stop the home renderer');
       }
     })()`);
@@ -950,4 +997,4 @@ if (errors.length) {
   process.exit(1);
 }
 
-console.log(`Visual check passed: ${routes.length + standaloneRoutes.length} routes across ${viewports.length} viewports, plus navigation, search, meteor impacts, and 320px reduced motion.`);
+console.log(`Visual check passed: ${routes.length + standaloneRoutes.length} routes across ${viewports.length} viewports, plus navigation, search, meteor impacts and flybys, constellations, and 320px reduced motion.`);
