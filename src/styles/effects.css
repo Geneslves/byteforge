@@ -14,6 +14,7 @@
   overflow: hidden;
 }
 
+/* 性能优化：减少 filter 和 box-shadow 的使用 */
 .meteor {
   --meteor-travel-x: calc(100vw + 240px);
   --meteor-travel-y: calc(100vh + 240px);
@@ -29,26 +30,33 @@
   border-radius: 50%;
   box-shadow:
     0 0 4px 1.5px rgba(255, 255, 255, 0.9),
-    0 0 8px 3px rgba(240, 248, 255, 0.6),
-    0 0 14px 5px rgba(200, 235, 255, 0.35);
-  filter: blur(0.3px) drop-shadow(-15px 0 6px rgba(255, 255, 255, 0.35))
-          drop-shadow(-30px 0 10px rgba(220, 240, 255, 0.25))
-          drop-shadow(-50px 0 14px rgba(180, 225, 250, 0.15));
+    0 0 8px 3px rgba(240, 248, 255, 0.6);
   opacity: 0;
   animation: meteor-fall linear forwards;
   will-change: transform, opacity;
 }
 
-/* 外层拖尾 - 扩散光晕（收窄的橄榄形） */
+/* 轻量级流星版本 - 用于低端设备 */
+.meteor-lite {
+  box-shadow: 0 0 4px 1px rgba(255, 255, 255, 0.8);
+}
+
+.meteor-lite::before,
+.meteor-lite::after {
+  width: 80px;
+  filter: blur(1.5px);
+}
+
+/* 外层拖尾 - 优化后的版本 */
 .meteor::before {
   content: '';
   position: absolute;
   top: 50%;
   right: 100%;
-  width: 140px;
-  height: 7px;
-  margin-top: -3.5px;
-  margin-right: -2.5px;
+  width: 120px;
+  height: 6px;
+  margin-top: -3px;
+  margin-right: -2px;
   background: linear-gradient(to left,
     rgba(255, 255, 255, 0.92) 0%,
     rgba(248, 252, 255, 0.85) 6%,
@@ -56,46 +64,35 @@
     rgba(205, 235, 252, 0.48) 35%,
     rgba(170, 220, 245, 0.28) 55%,
     rgba(130, 200, 238, 0.14) 74%,
-    rgba(95, 175, 228, 0.05) 88%,
     transparent 100%);
   clip-path: polygon(
     0% 50%,
-    10% 40%,
-    22% 32%,
-    36% 25%,
-    52% 19%,
-    68% 14%,
-    82% 9%,
-    92% 5%,
-    98% 2%,
+    12% 38%,
+    28% 28%,
+    48% 20%,
+    70% 14%,
+    88% 8%,
     100% 0%,
     100% 100%,
-    98% 98%,
-    92% 95%,
-    82% 91%,
-    68% 86%,
-    52% 81%,
-    36% 75%,
-    22% 68%,
-    10% 60%
+    88% 92%,
+    70% 86%,
+    48% 80%,
+    28% 72%,
+    12% 62%
   );
-  filter: blur(2px);
-  box-shadow:
-    0 0 3px 1px rgba(255, 255, 255, 0.4),
-    0 0 6px 2px rgba(200, 235, 255, 0.3),
-    0 0 10px 3px rgba(150, 215, 250, 0.2);
+  filter: blur(1.8px);
 }
 
-/* 核心拖尾 - 明亮中心（收窄的梭形） */
+/* 核心拖尾 - 优化后的版本 */
 .meteor::after {
   content: '';
   position: absolute;
   top: 50%;
   right: 100%;
-  width: 85px;
-  height: 4px;
-  margin-top: -2px;
-  margin-right: -1.5px;
+  width: 75px;
+  height: 3.5px;
+  margin-top: -1.75px;
+  margin-right: -1px;
   background: linear-gradient(to left,
     rgba(255, 255, 255, 1) 0%,
     rgba(255, 255, 255, 0.95) 8%,
@@ -103,34 +100,24 @@
     rgba(228, 244, 255, 0.68) 36%,
     rgba(200, 232, 252, 0.46) 54%,
     rgba(165, 218, 246, 0.25) 72%,
-    rgba(125, 198, 240, 0.1) 86%,
-    rgba(100, 180, 235, 0.03) 95%,
     transparent 100%);
   clip-path: polygon(
     0% 50%,
-    15% 42%,
-    32% 34%,
-    50% 26%,
-    68% 19%,
-    82% 13%,
-    92% 8%,
-    98% 4%,
+    18% 40%,
+    38% 32%,
+    60% 24%,
+    80% 16%,
+    95% 8%,
     100% 0%,
     100% 100%,
-    98% 96%,
-    92% 92%,
-    82% 87%,
-    68% 81%,
-    50% 74%,
-    32% 66%,
-    15% 58%
+    95% 92%,
+    80% 84%,
+    60% 76%,
+    38% 68%,
+    18% 60%
   );
-  filter: blur(0.8px);
+  filter: blur(0.6px);
   display: block;
-  box-shadow:
-    0 0 2px 1px rgba(255, 255, 255, 0.7),
-    0 0 4px 2px rgba(255, 255, 255, 0.5),
-    0 0 7px 3px rgba(230, 245, 255, 0.3);
 }
 
 @keyframes meteor-fall {
@@ -153,21 +140,26 @@
 /* ==================== 星球光晕增强 ==================== */
 .planet {
   isolation: isolate;
+  transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .planet::before {
   content: '';
   position: absolute;
-  inset: -20px;
+  top: 50%;
+  left: 50%;
+  width: var(--size);
+  height: var(--size);
   border-radius: 50%;
-  background: radial-gradient(circle,
-    color-mix(in srgb, var(--color), transparent 88%) 0%,
-    color-mix(in srgb, var(--color), transparent 96%) 42%,
-    transparent 70%);
-  opacity: .22;
-  transition: opacity 0.4s ease, transform 0.4s ease;
+  background: var(--color);
+  box-shadow:
+    0 0 6px color-mix(in srgb, var(--color), transparent 52%),
+    0 0 18px color-mix(in srgb, var(--color), transparent 84%);
+  opacity: 1;
+  transform: translate(-50%, -50%);
+  transition: opacity 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
   pointer-events: none;
-  z-index: -1;
+  z-index: 0;
 }
 
 .planet::after {
@@ -176,42 +168,44 @@
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  width: 100%;
-  height: 100%;
+  width: var(--size);
+  height: var(--size);
   border-radius: 50%;
   border: 2px solid color-mix(in srgb, var(--color), transparent 100%);
-  transition: all 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+  opacity: 0;
+  transition: opacity 0.18s ease, transform 0.18s ease, border-color 0.18s ease;
   pointer-events: none;
 }
 
 .planet:hover::before {
-  opacity: .72;
-  transform: scale(1.08);
-  animation: pulse-glow 2s ease-in-out infinite;
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1.12);
+  box-shadow:
+    0 0 12px color-mix(in srgb, var(--color), transparent 22%),
+    0 0 32px color-mix(in srgb, var(--color), transparent 68%);
 }
 
 .planet[data-state="ready"]::before,
 .planet[data-state="beta"]::before {
-  background: radial-gradient(circle,
-    color-mix(in srgb, var(--color), transparent 82%) 0%,
-    color-mix(in srgb, var(--color), transparent 94%) 42%,
-    transparent 72%);
+  box-shadow:
+    0 0 7px color-mix(in srgb, var(--color), transparent 46%),
+    0 0 22px color-mix(in srgb, var(--color), transparent 82%);
 }
 
 .planet[data-state="ready"]:hover,
 .planet[data-state="beta"]:hover {
-  filter: saturate(1.42) brightness(1.15);
+  z-index: 2;
 }
 
 .planet:hover::after {
-  border-color: color-mix(in srgb, var(--color), transparent 64%);
-  transform: translate(-50%, -50%) scale(1.4);
-  animation: ripple-wave 1.5s ease-out infinite;
+  border-color: color-mix(in srgb, var(--color), transparent 68%);
+  transform: translate(-50%, -50%) scale(1.35);
+  opacity: .58;
 }
 
 .planet[data-state="ready"]:hover::after,
 .planet[data-state="beta"]:hover::after {
-  border-color: color-mix(in srgb, var(--color), transparent 32%);
+  border-color: color-mix(in srgb, var(--color), transparent 38%);
 }
 
 @keyframes pulse-glow {
@@ -377,6 +371,7 @@
   border-color: color-mix(in srgb, var(--color), transparent 20%);
   transform: translate(-50%, -50%) scale(1.5);
   box-shadow: 0 0 20px color-mix(in srgb, var(--color), transparent 50%);
+  opacity: 1;
 }
 
 /* 焦点指示器 */
@@ -418,15 +413,51 @@
 /* ==================== 响应式优化 ==================== */
 @media (max-width: 768px) {
   .meteor::before {
-    width: 50px;
+    width: 60px;
+    height: 5px;
+  }
+
+  .meteor::after {
+    width: 40px;
+    height: 3px;
   }
 
   .planet::before {
-    inset: -16px;
+    top: 50%;
+    left: 50%;
   }
 
   .skeleton-card {
     padding: 24px;
+  }
+}
+
+/* 性能优化 - 减少低端设备的动画复杂度 */
+@media (update: slow) {
+  .meteor::before,
+  .meteor::after {
+    filter: none;
+  }
+
+  .planet:hover::before {
+    box-shadow:
+      0 0 10px color-mix(in srgb, var(--color), transparent 32%);
+  }
+}
+
+/* 减弱动画偏好 */
+@media (prefers-reduced-motion: reduce) {
+  .meteor {
+    display: none;
+  }
+
+  .planet {
+    transition: none;
+  }
+
+  .planet::before,
+  .planet::after {
+    transition: none;
   }
 }
 
@@ -448,11 +479,7 @@
     transparent 100%);
   box-shadow:
     0 0 4px 1.5px rgba(102, 126, 234, 0.9),
-    0 0 8px 3px rgba(110, 118, 225, 0.6),
-    0 0 14px 5px rgba(125, 105, 215, 0.35);
-  filter: blur(0.3px) drop-shadow(-15px 0 6px rgba(102, 126, 234, 0.35))
-          drop-shadow(-30px 0 10px rgba(118, 110, 220, 0.25))
-          drop-shadow(-50px 0 14px rgba(135, 115, 220, 0.15));
+    0 0 8px 3px rgba(110, 118, 225, 0.6);
 }
 
 .hub-v2[data-theme="light"] .meteor::before {
@@ -463,12 +490,7 @@
     rgba(125, 105, 210, 0.48) 35%,
     rgba(138, 115, 220, 0.28) 55%,
     rgba(152, 128, 228, 0.14) 74%,
-    rgba(165, 142, 235, 0.05) 88%,
     transparent 100%);
-  box-shadow:
-    0 0 3px 1px rgba(102, 126, 234, 0.4),
-    0 0 6px 2px rgba(118, 100, 210, 0.3),
-    0 0 10px 3px rgba(140, 115, 220, 0.2);
 }
 
 .hub-v2[data-theme="light"] .meteor::after {
@@ -479,12 +501,6 @@
     rgba(120, 108, 218, 0.68) 36%,
     rgba(130, 110, 215, 0.46) 54%,
     rgba(145, 122, 223, 0.25) 72%,
-    rgba(158, 135, 230, 0.1) 86%,
-    rgba(168, 148, 235, 0.03) 95%,
     transparent 100%);
-  box-shadow:
-    0 0 2px 1px rgba(102, 126, 234, 0.7),
-    0 0 4px 2px rgba(102, 126, 234, 0.5),
-    0 0 7px 3px rgba(118, 100, 210, 0.3);
   display: block;
 }

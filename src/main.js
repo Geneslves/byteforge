@@ -14,6 +14,6 @@ if (hub) {
   initTheme(hub);
   initAudioControl(hub);
   initEffects(hub);
-  initPlanets(hub, planetRoutes, routing.renderRoute, { skipKey });
+  initPlanets(hub, planetRoutes, routing.navigateToRoute);
   initKeyboardNav(hub);
 }

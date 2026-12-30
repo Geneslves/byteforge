@@ -5,8 +5,17 @@ const normalizePlanetConfig = (planetRoutes, label) => {
   return { route: null, state: 'future' };
 };
 
-export const initPlanets = (hub, planetRoutes, renderRoute, { skipKey }) => {
-  hub.querySelectorAll('.planet').forEach((planet) => {
+export const initPlanets = (hub, planetRoutes, navigateToRoute) => {
+  const planets = [...hub.querySelectorAll('.planet')];
+
+  const activatePlanet = (planet, event) => {
+    if (!planet || planet.dataset.kind === 'future' || planet.dataset.state === 'disabled') return;
+    if (!planet.dataset.route) return;
+
+    if (navigateToRoute(new URL(planet.dataset.route, location.origin))) event.preventDefault();
+  };
+
+  planets.forEach((planet) => {
     const label = planet.getAttribute('aria-label');
     const config = normalizePlanetConfig(planetRoutes, label);
     const route = config.route || null;
@@ -14,6 +23,7 @@ export const initPlanets = (hub, planetRoutes, renderRoute, { skipKey }) => {
     const isInteractive = Boolean(route) && !['future', 'disabled'].includes(state);
 
     planet.dataset.state = state;
+    planet.disabled = !isInteractive;
     if (config.collection) planet.dataset.collection = config.collection;
 
     if (isInteractive) {
@@ -24,39 +34,35 @@ export const initPlanets = (hub, planetRoutes, renderRoute, { skipKey }) => {
       planet.dataset.kind = 'future';
     }
 
-    const getOrbitAnimation = () =>
-      planet.getAnimations().find((animation) => animation.animationName === 'orbit-point' || animation.animationName === 'orbit-drift') ||
-      planet.getAnimations()[0];
-
-    const setOrbitRate = (rate) => {
-      const animation = getOrbitAnimation();
-      if (!animation) return;
-      animation.updatePlaybackRate?.(rate);
-      animation.playbackRate = rate;
-    };
-
-    planet.addEventListener('click', (event) => {
-      if (planet.dataset.kind === 'future' || planet.dataset.state === 'disabled') return;
-
-      if (planet.dataset.route) {
-        event.preventDefault();
-        event.stopPropagation();
-        history.pushState(null, '', planet.dataset.route);
-        renderRoute();
-        sessionStorage.setItem(skipKey, '1');
-        return;
-      }
-
-      hub.querySelectorAll('.planet.is-locked').forEach((node) => {
-        if (node !== planet) node.classList.remove('is-locked');
-      });
-      planet.classList.toggle('is-locked');
-    });
-
-    planet.addEventListener('pointerenter', () => setOrbitRate(0.08));
     planet.addEventListener('pointerleave', () => {
-      setOrbitRate(1);
       planet.classList.remove('is-locked');
     });
+  });
+
+  hub.addEventListener('click', (event) => {
+    const targetElement = event.target instanceof Element ? event.target : event.target.parentElement;
+    const targetPlanet = targetElement?.closest('.planet');
+    if (event.defaultPrevented || hub.classList.contains('is-content-route')) return;
+    if (targetElement?.closest('.cli-nav, .home-links')) return;
+
+    let planet = targetPlanet;
+    if (event.detail > 0 && Number.isFinite(event.clientX) && Number.isFinite(event.clientY)) {
+      let closestDistance = Infinity;
+      for (const candidate of planets) {
+        if (candidate.disabled) continue;
+        const rect = candidate.getBoundingClientRect();
+        const distance = Math.hypot(
+          event.clientX - (rect.left + rect.width / 2),
+          event.clientY - (rect.top + rect.height / 2),
+        );
+        const hitRadius = Math.max(46, rect.width * 0.65);
+        if (distance <= hitRadius && distance < closestDistance) {
+          planet = candidate;
+          closestDistance = distance;
+        }
+      }
+    }
+
+    activatePlanet(planet, event);
   });
 };
