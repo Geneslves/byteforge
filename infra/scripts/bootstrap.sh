@@ -25,6 +25,7 @@ install -d -m 0755 -o "$deploy_user" -g "$deploy_user" /opt/byteforge/releases/p
 install -d -m 0750 -o "$deploy_user" -g "$deploy_user" /var/backups/byteforge/staging
 install -d -m 0750 -o "$deploy_user" -g "$deploy_user" /var/backups/byteforge/production
 install -d -m 0750 -o root -g "$deploy_user" /etc/byteforge
+install -d -m 0750 -o caddy -g caddy /var/log/caddy
 
 install -m 0644 "$source_root/infra/Caddyfile" /etc/caddy/Caddyfile
 install -m 0644 "$source_root/infra/systemd/byteforge@.service" /etc/systemd/system/byteforge@.service

@@ -66,6 +66,8 @@ for (const snippet of [
   'www.thebyte.tech {',
   'staging.thebyte.tech {',
   'X-Robots-Tag "noindex',
+  'reverse_proxy 127.0.0.1:3000',
+  'reverse_proxy 127.0.0.1:3001',
   'health_uri /api/health/ready',
 ]) {
   expect(caddy, snippet, `Caddyfile missing: ${snippet}`)
