@@ -739,11 +739,18 @@ const checkCompactReducedMotion = async (client, origin) => {
     const links = [...document.querySelectorAll('.home-links a')];
     const fits = links.every((link) => {
       const rect = link.getBoundingClientRect();
-      return rect.height >= 44 && rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight &&
+      return rect.width >= 44 && rect.height >= 44 && rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight &&
         link.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
     });
     if (links.length !== 3 || !fits) fail('home shortcuts are clipped or covered at 320px');
+    if (!links.every((link) => link.getAttribute('aria-label') && !link.textContent.trim() && link.querySelector('svg'))) {
+      fail('home shortcuts must be icons with accessible names');
+    }
     if (window.__byteforgeAmbientStats?.targetFps !== 0) fail('reduced-motion canvas should stay still');
+    if (getComputedStyle(document.querySelector('.logo-tag'), '::after').animationName !== 'none'
+      || getComputedStyle(document.querySelector('.core-ignition')).animationName !== 'none') {
+      fail('the terminal cursor or core ignition is active under reduced motion');
+    }
     const motion = parseFloat(getComputedStyle(document.querySelector('.planet')).animationDuration);
     if (motion > .001) fail('planet orbit still animates under reduced motion');
     if (document.querySelectorAll('.planet:enabled').length !== 11) {
@@ -769,38 +776,76 @@ const checkCompactReducedMotion = async (client, origin) => {
   })()`);
 };
 
-const checkMeteorImpact = async (client, origin) => {
+const checkMeteorImpact = async (client, origin, viewport, fallback = false) => {
   await client.send('Emulation.setDeviceMetricsOverride', {
-    width: 1365, height: 768, deviceScaleFactor: 1, mobile: false,
+    width: viewport.width, height: viewport.height, deviceScaleFactor: viewport.deviceScaleFactor, mobile: viewport.mobile,
   });
   await client.send('Emulation.setEmulatedMedia', {
     features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }],
   });
-  await waitForLoad(client, `${origin}/`);
-  await evaluateInteraction(client, `(async () => {
-    if (document.querySelector('.impact-bloom')) throw new Error('the old independent flare still exists');
-    const hit = await new Promise((resolve, reject) => {
-      const deadline = performance.now() + 5500;
-      const sample = () => {
-        const stats = window.__byteforgeAmbientStats;
-        if (stats?.impactEvents > 0) return resolve(stats);
-        if (performance.now() > deadline) return reject(new Error('no meteor impact rendered'));
-        requestAnimationFrame(sample);
+  const canvasOverride = fallback && await client.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: 'HTMLCanvasElement.prototype.getContext = () => null;',
+  });
+
+  try {
+    await waitForLoad(client, `${origin}/`);
+    await evaluateInteraction(client, `(async () => {
+      const hub = document.querySelector('.hub-v2');
+      const core = hub.querySelector('.hotspot');
+      const center = (node) => {
+        const { left, top, width, height } = node.getBoundingClientRect();
+        return { x: left + width / 2, y: top + height / 2 };
       };
-      sample();
-    });
-    const hub = document.querySelector('.hub-v2');
-    const { x, y } = hit.lastImpact;
-    if (hit.impactEvents > hit.meteorEvents || y < hub.clientHeight * .58
-      || x < hub.clientWidth * .51 || x > hub.clientWidth * .80) {
-      throw new Error('meteor did not hit the expected visible landing area');
-    }
-    document.querySelector('.planet[aria-label="Lab Notes"]').click();
-    await new Promise(requestAnimationFrame);
-    if (location.pathname !== '/lab-notes' || window.__byteforgeAmbientStats.targetFps !== 0) {
-      throw new Error('visiting Lab Notes did not stop the home renderer');
-    }
-  })()`);
+      const start = center(core);
+      const mobile = ${viewport.mobile};
+      const fallback = ${fallback};
+      const scene = hub.getBoundingClientRect();
+      if (fallback === hub.classList.contains('is-ambient-canvas')) {
+        throw new Error('unexpected meteor renderer');
+      }
+      if (document.querySelector('.impact-bloom') || hub.classList.contains('is-core-struck')) {
+        throw new Error('core ignition started before the meteor arrived');
+      }
+      if (!mobile) {
+        hub.dispatchEvent(new PointerEvent('pointermove', {
+          pointerType: 'mouse', clientX: scene.right - 12, clientY: scene.top + 12,
+        }));
+      }
+      const hit = await new Promise((resolve, reject) => {
+        const deadline = performance.now() + 4500;
+        const sample = () => {
+          if (hub.classList.contains('is-core-struck')) return resolve(center(core));
+          if (performance.now() > deadline) return reject(new Error('no core ignition rendered'));
+          requestAnimationFrame(sample);
+        };
+        sample();
+      });
+      if (!mobile && hit.x - start.x < 4) throw new Error('the core did not follow pointer parallax');
+      if (getComputedStyle(core.querySelector('.core-ignition')).animationName !== 'core-ignition'
+        || getComputedStyle(hub.querySelector('.brand-block'), '::after').animationName !== 'home-signal') {
+        throw new Error('meteor impact did not animate the core and the terminal together');
+      }
+      const distance = (x, y) => Math.hypot(x - hit.x, y - hit.y);
+      if (fallback) {
+        const { x, y } = center(hub.querySelector('.meteor-impact'));
+        if (distance(x, y) > 2) throw new Error('fallback meteor did not land at the core');
+      } else {
+        const stats = window.__byteforgeAmbientStats;
+        const { x, y } = stats.lastImpact;
+        if (stats.impactEvents !== 1 || distance(x + scene.left, y + scene.top) > 2) {
+          throw new Error('canvas meteor did not land at the core');
+        }
+      }
+      document.querySelector('.planet[aria-label="Lab Notes"]').click();
+      await new Promise(requestAnimationFrame);
+      if (location.pathname !== '/lab-notes' || hub.classList.contains('is-core-struck')
+        || (fallback ? hub.querySelector('.meteor-impact') : window.__byteforgeAmbientStats.targetFps !== 0)) {
+        throw new Error('visiting Lab Notes did not stop the home renderer');
+      }
+    })()`);
+  } finally {
+    if (canvasOverride) await client.send('Page.removeScriptToEvaluateOnNewDocument', canvasOverride);
+  }
 };
 
 const runVisualChecks = async () => {
@@ -872,7 +917,8 @@ const runVisualChecks = async () => {
     if (!errors.length) {
       try {
         await checkRoutingInteractions(client, origin);
-        await checkMeteorImpact(client, origin);
+        for (const viewport of viewports) await checkMeteorImpact(client, origin, viewport);
+        await checkMeteorImpact(client, origin, viewports[0], true);
         await checkCompactReducedMotion(client, origin);
       } catch (error) {
         errors.push(`routing interactions: ${error.message}`);
@@ -904,4 +950,4 @@ if (errors.length) {
   process.exit(1);
 }
 
-console.log(`Visual check passed: ${routes.length + standaloneRoutes.length} routes across ${viewports.length} viewports, plus navigation, search, and 320px reduced-motion checks.`);
+console.log(`Visual check passed: ${routes.length + standaloneRoutes.length} routes across ${viewports.length} viewports, plus navigation, search, meteor impacts, and 320px reduced motion.`);

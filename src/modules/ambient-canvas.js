@@ -196,23 +196,24 @@ const drawParticle = (context, particle, stage, time, pointer) => {
   context.fill();
 };
 
-const IMPACT_DURATION = .66;
+const IMPACT_DURATION = .78;
+const TRAIL_FADE_DURATION = .16;
 
 const drawImpact = (context, meteor, elapsed, radiusLimit, lightTheme) => {
   const progress = elapsed / IMPACT_DURATION;
   const remaining = 1 - progress;
-  const radius = radiusLimit * (.13 + .87 * (1 - remaining ** 3));
-  const { endX: x, endY: y, directionX, directionY } = meteor;
+  const radius = radiusLimit * (.22 + .78 * (1 - remaining ** 2.5));
+  const { landedX: x, landedY: y, directionX, directionY } = meteor;
   const flash = context.createRadialGradient(x, y, 0, x, y, radius);
   flash.addColorStop(0, lightTheme ? '#bc5126' : '#fff4d7');
   flash.addColorStop(.24, '#ff9c56');
   flash.addColorStop(1, 'rgba(255, 132, 65, 0)');
   context.fillStyle = flash;
-  context.globalAlpha = remaining ** 3 * (lightTheme ? .37 : .74);
+  context.globalAlpha = remaining ** 2 * (lightTheme ? .24 : .56);
   context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
 
   context.strokeStyle = lightTheme ? '#9c4c30' : '#ffbd81';
-  context.globalAlpha = remaining ** 1.6 * .65;
+  context.globalAlpha = Math.min(elapsed * 32, 1) * remaining ** 1.5 * .72;
   context.lineWidth = 1.35;
   context.beginPath();
   context.arc(x, y, radius * .83, 0, TAU);
@@ -259,16 +260,17 @@ const createMeteor = (width, height, bornAt) => {
   };
 };
 
-const drawMeteor = (context, meteor, time) => {
-  const progress = (time - meteor.bornAt) / meteor.duration;
+const drawMeteor = (context, meteor, progress, offsetX = 0, offsetY = 0, fade = 1) => {
   if (progress < 0) return;
 
-  const x = meteor.x + meteor.travel * progress * meteor.directionX;
-  const y = meteor.y + meteor.travel * progress * meteor.directionY;
-  const alpha = meteor.impact
+  const travelProgress = meteor.impact ? progress * (.72 + .28 * progress) : progress;
+  const x = offsetX + meteor.x + meteor.travel * travelProgress * meteor.directionX;
+  const y = offsetY + meteor.y + meteor.travel * travelProgress * meteor.directionY;
+  const strength = meteor.impact
     ? Math.min(progress * 5, 1) * (.52 + progress * .39)
     : Math.sin(progress * Math.PI) * .9;
-  const trail = meteor.length * (0.55 + alpha * 0.45);
+  const alpha = strength * fade;
+  const trail = meteor.length * (0.55 + strength * 0.45);
   const trailX = trail * meteor.directionX;
   const trailY = trail * meteor.directionY;
   const outerTrail = context.createLinearGradient(x - trailX, y - trailY, x, y);
@@ -320,7 +322,7 @@ const drawMeteor = (context, meteor, time) => {
   context.fill();
 };
 
-export const initAmbientCanvas = (hub, { constrained, motion }) => {
+export const initAmbientCanvas = (hub, { constrained, motion, core, coreOffset, onImpact }) => {
   const contextOptions = { alpha: true, desynchronized: true };
   const canvas = document.createElement('canvas');
   const context = canvas.getContext('2d', contextOptions);
@@ -330,7 +332,7 @@ export const initAmbientCanvas = (hub, { constrained, motion }) => {
   const compact = window.matchMedia('(max-width: 900px)');
   const targetCanvasFps = constrained ? 60 : TARGET_CANVAS_FPS;
   const pointer = { x: 0, y: 0, targetX: 0, targetY: 0 };
-  const layout = { left: 0, top: 0, width: 1, height: 1, pixelRatio: 1, stage: { x: 0, y: 0, width: 1, height: 1 } };
+  const layout = { left: 0, top: 0, width: 1, height: 1, coreX: 0, coreY: 0, pixelRatio: 1, stage: { x: 0, y: 0, width: 1, height: 1 } };
   const stats = { frames: 0, drawTime: 0, maxDrawTime: 0, measuredAt: performance.now(), measuredFrames: 0, fps: 0 };
   const meteors = [];
   const cadence = { lastRafAt: 0, rafIntervals: [], rafFrames: 0, refreshFps: 60, renderStride: 1, lastDrawAt: 0, intervalTotal: 0, intervalSquared: 0, intervalSamples: 0, maxInterval: 0 };
@@ -367,6 +369,8 @@ export const initAmbientCanvas = (hub, { constrained, motion }) => {
     layout.top = hubRect.top;
     layout.width = Math.max(1, hubRect.width);
     layout.height = Math.max(1, hubRect.height);
+    layout.coreX = core.offsetLeft;
+    layout.coreY = core.offsetTop;
     layout.pixelRatio = pixelRatio;
     const stageWidth = mobile ? layout.width : Math.min(layout.width * 0.94, 920);
     const stageHeight = mobile ? 560 : Math.min(layout.width * 0.94, 680);
@@ -458,7 +462,7 @@ export const initAmbientCanvas = (hub, { constrained, motion }) => {
       const mobile = compact.matches;
       if (time >= nextMeteorAt) {
         if (meteors.length < 3) {
-          const flight = createImpactFlight(layout.width, layout.height, mobile);
+          const flight = createImpactFlight(layout.width, layout.coreX, layout.coreY);
           meteors.push({
             ...flight,
             bornAt: time,
@@ -484,13 +488,22 @@ export const initAmbientCanvas = (hub, { constrained, motion }) => {
         const meteor = meteors[index];
         const elapsed = time - meteor.bornAt - meteor.duration;
         if (elapsed < 0) {
-          drawMeteor(context, meteor, time);
+          const progress = 1 + elapsed / meteor.duration;
+          if (meteor.impact) drawMeteor(context, meteor, progress, coreOffset.x, coreOffset.y);
+          else drawMeteor(context, meteor, progress);
         } else if (meteor.impact && elapsed < IMPACT_DURATION) {
           if (!meteor.landed) {
             meteor.landed = true;
+            meteor.landedX = meteor.endX + coreOffset.x;
+            meteor.landedY = meteor.endY + coreOffset.y;
             impactEvents += 1;
-            lastImpact = { x: meteor.endX, y: meteor.endY, sceneTime: time };
+            lastImpact = { x: meteor.landedX, y: meteor.landedY, sceneTime: time };
+            onImpact();
             publishStats(0);
+          }
+          if (elapsed < TRAIL_FADE_DURATION) {
+            const fade = (1 - elapsed / TRAIL_FADE_DURATION) ** 2;
+            drawMeteor(context, meteor, 1, meteor.landedX - meteor.endX, meteor.landedY - meteor.endY, fade);
           }
           drawImpact(context, meteor, elapsed, clamp(layout.width * .104, 45, 112), lightTheme);
         } else {
