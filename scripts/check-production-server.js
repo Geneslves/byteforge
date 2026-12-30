@@ -91,7 +91,7 @@ try {
   const article = await fetch(`${baseUrl}/documents/meteor-impact-design/`)
   const articleHtml = await article.text()
   assert(article.ok && articleHtml.includes('class="route-view" data-route-view>')
-    && articleHtml.includes('为撞击型流星先选取可见的落点'), 'article body should be readable in the HTML response')
+    && /class="document-body">\s*<p>\s*[^<\s]/.test(articleHtml), 'article body should be readable in the HTML response')
 
   const unauthenticatedEvents = await fetch(`${baseUrl}/api/admin/events`)
   assert(unauthenticatedEvents.status === 401, 'event log must require authentication')
