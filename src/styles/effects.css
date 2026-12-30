@@ -4,7 +4,7 @@
 
 /* ==================== 流星雨动画 ==================== */
 .meteor-container {
-  position: fixed;
+  position: absolute;
   top: 0;
   left: 0;
   width: 100%;
@@ -123,7 +123,7 @@
 @keyframes meteor-fall {
   0% {
     opacity: 0;
-    transform: translate3d(0, 0, 0) rotate(45deg) scale(var(--meteor-scale));
+    transform: translate3d(0, 0, 0) rotate(var(--meteor-angle, 45deg));
   }
   7% {
     opacity: 1;
@@ -132,9 +132,25 @@
     opacity: 1;
   }
   100% {
-    opacity: 0;
-    transform: translate3d(var(--meteor-travel-x), var(--meteor-travel-y), 0) rotate(45deg) scale(var(--meteor-scale));
+    opacity: .86;
+    transform: translate3d(var(--meteor-travel-x), var(--meteor-travel-y), 0) rotate(var(--meteor-angle, 45deg));
   }
+}
+
+.meteor-impact {
+  position: absolute;
+  width: clamp(82px, 13vw, 168px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle, #fff4d7, #ff9c5666 27%, transparent 61%);
+  box-shadow: inset 0 0 0 1px #ffbd81a8;
+  animation: meteor-impact .66s ease-out both;
+}
+
+@keyframes meteor-impact {
+  from { opacity: .92; transform: translate(-50%, -50%) scale(.18); }
+  to { opacity: 0; transform: translate(-50%, -50%) scale(1); }
 }
 
 /* ==================== 星球光晕增强 ==================== */

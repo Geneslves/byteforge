@@ -52,6 +52,7 @@ const setActiveNav = (hub, pathname) => {
 
 export const initRouting = (hub, routeData, { skipKey, documentRoutes = {} }) => {
   const routeView = hub.querySelector('[data-route-view]');
+  const directory = hub.querySelector('.home-directory');
   const navEntry = performance.getEntriesByType('navigation')[0];
 
   if (navEntry?.type === 'back_forward' || sessionStorage.getItem(skipKey) === '1') {
@@ -131,6 +132,11 @@ export const initRouting = (hub, routeData, { skipKey, documentRoutes = {} }) =>
       routeFrame = 0;
       renderRoute();
       if (resetScroll && !location.hash) window.scrollTo(0, 0);
+      if (resetScroll) {
+        const heading = routeView.hidden ? hub.querySelector('.brand-block h1') : routeView.querySelector('h1');
+        heading?.setAttribute('tabindex', '-1');
+        heading?.focus({ preventScroll: true });
+      }
     });
   };
 
@@ -150,7 +156,7 @@ export const initRouting = (hub, routeData, { skipKey, documentRoutes = {} }) =>
   const closeRoute = () => {
     if (closeTimer !== undefined) return;
     const goHome = () => navigateToRoute(new URL('/', location.origin));
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (hub.classList.contains('is-motion-reduced') || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       goHome();
       return;
     }
@@ -165,8 +171,11 @@ export const initRouting = (hub, routeData, { skipKey, documentRoutes = {} }) =>
     const target = event.target.closest?.('a[href]');
     if (target) {
       if (target.hasAttribute('download') || (target.target && target.target !== '_self')) return;
-      if (!target.closest('.cli-nav, .home-links') && !routeView?.contains(target)) return;
-      if (navigateToRoute(new URL(target.href, location.origin))) event.preventDefault();
+      if (!target.closest('.cli-nav, .home-navigation') && !routeView?.contains(target)) return;
+      if (navigateToRoute(new URL(target.href, location.origin))) {
+        event.preventDefault();
+        if (directory) directory.open = false;
+      }
       return;
     }
 
@@ -176,6 +185,11 @@ export const initRouting = (hub, routeData, { skipKey, documentRoutes = {} }) =>
   });
 
   document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && directory?.open) {
+      directory.open = false;
+      directory.querySelector('summary')?.focus();
+      return;
+    }
     if (event.key !== 'Escape' || event.defaultPrevented || !routeView || routeView.hidden) return;
     event.preventDefault();
     closeRoute();

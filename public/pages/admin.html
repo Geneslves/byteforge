@@ -246,24 +246,28 @@
       <div class="view-container" id="view-events" style="display: none;">
         <div class="toolbar">
           <div class="filters">
-            <select id="event-type-filter">
+            <select id="event-type-filter" aria-label="事件类型">
               <option value="">所有事件</option>
               <option value="view">浏览</option>
               <option value="click">点击</option>
               <option value="search">搜索</option>
               <option value="share">分享</option>
             </select>
-            <select id="event-doc-filter">
-              <option value="">所有文档</option>
-            </select>
-            <input type="date" id="event-date-filter">
+            <input type="search" id="event-doc-filter" aria-label="文章标识" placeholder="文章标识" maxlength="160" list="event-docs">
+            <datalist id="event-docs"></datalist>
+            <input type="date" id="event-date-filter" aria-label="事件日期（UTC）" title="事件日期（UTC）">
           </div>
         </div>
 
         <div class="card">
           <div class="card-body">
-            <div class="events-list" id="events-list">
+            <div class="events-list" id="events-list" aria-busy="true">
               <div class="loading">加载中...</div>
+            </div>
+            <div class="events-pagination">
+              <button type="button" class="btn btn-secondary" id="event-previous" disabled>上一页</button>
+              <span id="event-page-status" role="status"></span>
+              <button type="button" class="btn btn-secondary" id="event-next" disabled>下一页</button>
             </div>
           </div>
         </div>

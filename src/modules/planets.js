@@ -43,7 +43,7 @@ export const initPlanets = (hub, planetRoutes, navigateToRoute) => {
     const targetElement = event.target instanceof Element ? event.target : event.target.parentElement;
     const targetPlanet = targetElement?.closest('.planet');
     if (event.defaultPrevented || hub.classList.contains('is-content-route')) return;
-    if (targetElement?.closest('.cli-nav, .home-links')) return;
+    if (targetElement?.closest('.cli-nav, .home-navigation')) return;
 
     let planet = targetPlanet;
     if (event.detail > 0 && Number.isFinite(event.clientX) && Number.isFinite(event.clientY)) {

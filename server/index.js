@@ -270,6 +270,8 @@ async function setupRoutes() {
 
     const { onRequestGet: contentStatsGet } = await import('../functions/api/admin/content-stats.js')
     app.get('/api/admin/content-stats', adaptToExpress(contentStatsGet))
+    const { onRequestGet: eventsGet } = await import('../functions/api/admin/events.js')
+    app.get('/api/admin/events', adaptToExpress(eventsGet))
 
     const { onRequestGet: adminFeedbackGet } = await import('../functions/api/admin/feedback.js')
     app.get('/api/admin/feedback', adaptToExpress(adminFeedbackGet))

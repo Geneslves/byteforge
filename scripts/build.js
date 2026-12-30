@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { build } from 'vite';
 import { siteUrl } from '../site.config.js';
+import { renderCollectionRoute, renderDocumentDetail } from '../src/modules/route-views.js';
 import {
   contentDocuments,
   pagefindIndexConfig,
@@ -26,24 +27,11 @@ const escapeAttribute = (value) =>
 
 const escapeXml = escapeAttribute;
 
-const buildPagefindDocument = (documentData) => {
-  if (!documentData) return '';
-
-  const tagFilters = (documentData.tags || [])
-    .map((tag) => `<span data-pagefind-filter="tag">${escapeAttribute(tag)}</span>`)
-    .join('');
-
-  return `
-  <article class="pagefind-static-document" data-pagefind-body aria-hidden="true" style="position:absolute;left:-10000px;top:auto;width:1px;height:1px;overflow:hidden;">
-    <h1>${escapeAttribute(documentData.title)}</h1>
-    <p>${escapeAttribute(documentData.summary)}</p>
-    <span data-pagefind-filter="collection">${escapeAttribute(documentData.collection)}</span>
-    <span data-pagefind-filter="category">${escapeAttribute(documentData.category)}</span>
-    <span data-pagefind-filter="series">${escapeAttribute(documentData.series)}</span>
-    ${tagFilters}
-    ${documentData.body.split(/\n\n+/).map((paragraph) => `<p>${escapeAttribute(paragraph)}</p>`).join('\n    ')}
-  </article>`;
-};
+const withRouteContent = (html, contents, theme) =>
+  html
+    .replace('class="hub-v2"', `class="hub-v2 is-content-route is-route-return"${theme ? ` data-route-theme="${escapeAttribute(theme)}"` : ''}`)
+    .replace('<section class="route-view" data-route-view hidden></section>',
+      () => `<section class="route-view" data-route-view>${contents}</section>`);
 
 const withRouteHead = (html, routePath, config, documentData = null) => {
   const publicPath = `${routePath}/`;
@@ -78,9 +66,8 @@ const withRouteHead = (html, routePath, config, documentData = null) => {
       }
     };
 
-    const jsonLdScript = `\n  <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>`;
+    const jsonLdScript = `\n  <script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>`;
     result = result.replace('</head>', `${jsonLdScript}\n  </head>`);
-    result = result.replace('</body>', `${buildPagefindDocument(documentData)}\n</body>`);
   }
 
   return result;
@@ -96,13 +83,20 @@ await Promise.all(routeEntries.map(async ([routePath, config]) => {
 
   const routeDir = join(distDir, routeDirName);
   await mkdir(routeDir, { recursive: true });
-  await writeFile(join(routeDir, 'index.html'), withRouteHead(baseHtml, routePath, config));
+  const html = withRouteContent(baseHtml, renderCollectionRoute(config), config.theme);
+  await writeFile(join(routeDir, 'index.html'), withRouteHead(html, routePath, config));
 }));
 
 await Promise.all(contentDocuments.map(async (document) => {
   const routeDir = join(distDir, document.path.replace(/^\//, ''));
   await mkdir(routeDir, { recursive: true });
-  await writeFile(join(routeDir, 'index.html'), withRouteHead(baseHtml, document.path, {
+  const source = routeEntries.find(([, config]) => config.collection === document.collection)?.[0] || '/archive';
+  const html = withRouteContent(
+    baseHtml,
+    renderDocumentDetail(document, `${source}/`, { interactive: false }),
+    routeData[source].theme,
+  );
+  await writeFile(join(routeDir, 'index.html'), withRouteHead(html, document.path, {
     title: document.title,
     summary: document.summary,
   }, document));

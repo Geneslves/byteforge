@@ -38,6 +38,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('feedback-sort')?.addEventListener('change', filterFeedback);
   document.getElementById('content-search')?.addEventListener('input', filterContent);
   document.getElementById('content-sort')?.addEventListener('change', filterContent);
+  initEventFilters();
 
   // 刷新按钮
   document.getElementById('refresh-btn')?.addEventListener('click', refreshCurrentView);
@@ -408,10 +409,96 @@ function closeModal() {
 }
 
 // ===== 事件日志 =====
+let eventPage = 1;
+let eventRequest;
+
+function initEventFilters() {
+  for (const id of ['event-type-filter', 'event-doc-filter', 'event-date-filter']) {
+    document.getElementById(id).addEventListener('change', () => {
+      eventPage = 1;
+      loadEvents();
+    });
+  }
+  document.getElementById('event-previous').addEventListener('click', () => {
+    eventPage -= 1;
+    loadEvents();
+  });
+  document.getElementById('event-next').addEventListener('click', () => {
+    eventPage += 1;
+    loadEvents();
+  });
+}
+
 async function loadEvents() {
-  // TODO: 需要新的 API 端点来获取事件列表
+  eventRequest?.abort();
+  const { signal } = eventRequest = new AbortController();
   const container = document.getElementById('events-list');
-  container.innerHTML = '<p class="empty">事件日志功能开发中...</p>';
+  const previous = document.getElementById('event-previous');
+  const next = document.getElementById('event-next');
+  const status = document.getElementById('event-page-status');
+  previous.disabled = next.disabled = true;
+  status.textContent = '正在加载事件';
+  container.setAttribute('aria-busy', 'true');
+
+  const docs = document.getElementById('event-docs');
+  if (!docs.children.length) {
+    fetch('/search-index.json', { signal })
+      .then((response) => response.json())
+      .then(({ documents }) => {
+        for (const { id, title } of documents) {
+          const option = document.createElement('option');
+          option.value = id;
+          option.label = title;
+          docs.append(option);
+        }
+      }).catch(() => { /* An exact document ID still works without suggestions. */ });
+  }
+
+  const params = new URLSearchParams({
+    type: document.getElementById('event-type-filter').value,
+    documentId: document.getElementById('event-doc-filter').value.trim(),
+    day: document.getElementById('event-date-filter').value,
+    page: String(eventPage),
+  });
+
+  try {
+    const response = await adminFetch(`/api/admin/events?${params}`, { signal });
+    if (!response.ok) {
+      const message = {
+        400: '请检查事件筛选条件。',
+        401: '登录已失效，请重新登录。',
+        403: '仅管理员可以查看事件日志。',
+      }[response.status];
+      throw new Error(message || '事件日志暂时无法加载，请刷新重试。');
+    }
+    const { events, hasNext } = await response.json();
+    if (signal.aborted) return;
+    container.replaceChildren();
+    for (const event of events) {
+      const row = document.createElement('div');
+      row.className = 'event-row';
+      const time = document.createElement('time');
+      time.dateTime = event.created_at;
+      time.textContent = new Date(event.created_at).toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
+      const type = document.createElement('strong');
+      type.textContent = getEventTypeLabel(event.event_type);
+      const source = document.createElement('span');
+      source.textContent = event.document_id || event.route_path;
+      row.append(time, type, source);
+      container.append(row);
+    }
+    if (!events.length) container.innerHTML = '<p class="empty">没有符合条件的事件</p>';
+    previous.disabled = eventPage === 1;
+    next.disabled = !hasNext;
+    status.textContent = `第 ${eventPage} 页 · ${events.length} 条`;
+  } catch (error) {
+    if (signal.aborted) return;
+    container.replaceChildren();
+    status.textContent = error.message;
+    previous.disabled = eventPage === 1;
+  } finally {
+    if (!signal.aborted) container.setAttribute('aria-busy', 'false');
+  }
 }
 
 // ===== 用户管理 =====

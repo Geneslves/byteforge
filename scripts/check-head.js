@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { routeData } from '../src/data/index.js';
 
 const distDir = 'dist';
 const errors = [];
@@ -54,7 +55,7 @@ const checkHtml = (filePath, expectJsonLd = false) => {
     }
 
     for (const filter of ['collection', 'category', 'series', 'tag']) {
-      if (!html.includes(`data-pagefind-filter="${filter}"`)) {
+      if (!html.includes(`data-pagefind-filter="${filter}"`) && !html.includes(`data-pagefind-filter="${filter}[`)) {
         errors.push(`${relativePath} missing Pagefind ${filter} filter source`);
       }
     }
@@ -65,7 +66,7 @@ const checkHtml = (filePath, expectJsonLd = false) => {
 checkHtml(join(distDir, 'index.html'));
 
 // Check route pages
-const routeDirs = ['logs', 'deployments', 'archive', 'search', 'dev-ai', 'snippets', 'academic'];
+const routeDirs = Object.keys(routeData).map((path) => path.slice(1));
 for (const dir of routeDirs) {
   checkHtml(join(distDir, dir, 'index.html'));
 }
