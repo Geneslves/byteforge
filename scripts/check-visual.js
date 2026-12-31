@@ -5,6 +5,9 @@ import { tmpdir } from 'node:os';
 import { dirname, extname, join, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
 import { inflateSync } from 'node:zlib';
+import assert from 'node:assert/strict';
+import { drawConstellations } from '../src/modules/constellations.js';
+import { createShowerFlights, meteorDelay, meteorTiming } from '../src/modules/meteor-flight.js';
 
 const distDir = resolve('dist');
 const errors = [];
@@ -36,6 +39,53 @@ const viewports = [
   { name: 'desktop', width: 1365, height: 768, deviceScaleFactor: 1, mobile: false },
   { name: 'mobile', width: 390, height: 844, deviceScaleFactor: 2, mobile: true },
 ];
+
+const checkSkyChoreography = () => {
+  const desktop = { width: 1365, height: 768, coreX: 887, coreY: 369, compact: false, constrained: false };
+  const phone = { width: 320, height: 640, coreX: 160, coreY: 307, compact: true, constrained: false };
+  const small = () => 0;
+  const large = () => .999;
+  const shower = meteorTiming.shower;
+  assert.equal(createShowerFlights(desktop, small).length, 1);
+  assert.equal(createShowerFlights(desktop, large).length, 5);
+  assert.equal(createShowerFlights(phone, large).length, 2);
+  assert.equal(createShowerFlights({ ...desktop, constrained: true }, large).length, 2);
+  assert.ok(meteorDelay(shower, true, false, large) - meteorDelay(shower, true, false, small) > 3);
+  assert.ok(meteorDelay(shower, false, false, large) - meteorDelay(shower, false, false, small) > 10);
+
+  for (const layout of [desktop, phone]) {
+    for (const random of [small, () => .37, () => .68, large]) {
+      const flights = createShowerFlights(layout, random);
+      assert.equal(flights[0].delay, 0);
+      flights.forEach((flight, index) => {
+        if (index > 0) assert.ok(flight.delay > flights[index - 1].delay);
+        assert.ok(flight.endX > 0 && flight.endX < layout.width && flight.endY > 0 && flight.endY < layout.height);
+        const { coreX, coreY } = layout;
+        const along = (coreX - flight.x) * flight.directionX + (coreY - flight.y) * flight.directionY;
+        const nearest = Math.min(flight.travel + 60, Math.max(0, along));
+        const distance = Math.hypot(coreX - flight.x - nearest * flight.directionX, coreY - flight.y - nearest * flight.directionY);
+        assert.ok(distance > 35, 'Shower trails and their wake must clear the core');
+      });
+    }
+  }
+
+  const sample = (time, still = false) => {
+    const lines = [];
+    const stars = [];
+    const context = {
+      beginPath() {}, moveTo() {}, lineTo() {}, arc() {},
+      stroke() { lines.push(this.globalAlpha); },
+      fill() { stars.push(this.globalAlpha); },
+    };
+    const index = drawConstellations(context, 1365, 768, false, time, false, still);
+    assert.ok(lines.length <= 1, 'A frame must contain at most one chart');
+    return { index, line: lines[0] || 0, stars };
+  };
+  assert.ok(sample(5.95).line < sample(5).line && sample(6.4).line < sample(7).line);
+  assert.notEqual(sample(5.95).index, sample(6.4).index);
+  assert.notDeepEqual(sample(1).stars, sample(2).stars);
+  assert.deepEqual(sample(1, true), sample(12, true));
+};
 
 const mimeTypes = {
   '.css': 'text/css; charset=utf-8',
@@ -748,7 +798,7 @@ const checkCompactReducedMotion = async (client, origin) => {
     }
     if (window.__byteforgeAmbientStats?.targetFps !== 0) fail('reduced-motion canvas should stay still');
     const ambient = window.__byteforgeAmbientStats;
-    if (ambient.constellationIndex !== 0 || ambient.lastPasses.flyby || ambient.lastPasses.low) {
+    if (ambient.constellationIndex !== 0 || ambient.lastPasses.flyby || ambient.lastPasses.low || ambient.lastShower) {
       fail('reduced motion should show a static star chart without flybys');
     }
     if (getComputedStyle(document.querySelector('.logo-tag'), '::after').animationName !== 'none'
@@ -787,8 +837,8 @@ const checkMeteorImpact = async (client, origin, viewport, fallback = false) => 
   await client.send('Emulation.setEmulatedMedia', {
     features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }],
   });
-  const canvasOverride = fallback && await client.send('Page.addScriptToEvaluateOnNewDocument', {
-    source: 'HTMLCanvasElement.prototype.getContext = () => null;',
+  const override = await client.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: `Math.random = () => .25; ${fallback ? 'HTMLCanvasElement.prototype.getContext = () => null;' : ''}`,
   });
 
   try {
@@ -871,6 +921,30 @@ const checkMeteorImpact = async (client, origin, viewport, fallback = false) => 
       })()`);
     }
 
+    await evaluateInteraction(client, `(async () => {
+      const hub = document.querySelector('.hub-v2');
+      const fallback = ${fallback};
+      const deadline = performance.now() + 4200;
+      while (performance.now() < deadline) {
+        const stats = window.__byteforgeAmbientStats;
+        const wake = hub.querySelector('.meteor-wake[data-pass="shower"]');
+        if (fallback ? wake : stats.lastPasses.shower) {
+          if (hub.classList.contains('is-core-struck') || (!fallback && stats.impactEvents !== 1)) {
+            throw new Error('The shower triggered a core impact');
+          }
+          if (fallback && parseFloat(getComputedStyle(wake).animationDuration) < .9) {
+            throw new Error('Fallback shower wake faded too quickly');
+          }
+          if (!fallback && !(stats.lastShower.count >= 1 && stats.lastShower.count <= (${viewport.mobile} ? 2 : 5))) {
+            throw new Error('The shower exceeded its screen budget');
+          }
+          return;
+        }
+        await new Promise(requestAnimationFrame);
+      }
+      throw new Error('No independent shower wake rendered');
+    })()`);
+
     if (!fallback) {
       await evaluateInteraction(client, `(async () => {
         const deadline = performance.now() + 4200;
@@ -891,11 +965,12 @@ const checkMeteorImpact = async (client, origin, viewport, fallback = false) => 
       }
     })()`);
   } finally {
-    if (canvasOverride) await client.send('Page.removeScriptToEvaluateOnNewDocument', canvasOverride);
+    await client.send('Page.removeScriptToEvaluateOnNewDocument', override);
   }
 };
 
 const runVisualChecks = async () => {
+  checkSkyChoreography();
   const { server, origin } = await serveStatic();
   let browser;
   let client;
@@ -997,4 +1072,4 @@ if (errors.length) {
   process.exit(1);
 }
 
-console.log(`Visual check passed: ${routes.length + standaloneRoutes.length} routes across ${viewports.length} viewports, plus navigation, search, meteor impacts and flybys, constellations, and 320px reduced motion.`);
+console.log(`Visual check passed: ${routes.length + standaloneRoutes.length} routes across ${viewports.length} viewports, plus navigation, search, meteor impacts, flybys, randomized showers, constellations, and 320px reduced motion.`);

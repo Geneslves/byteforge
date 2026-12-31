@@ -14,12 +14,14 @@ const constellations = [
 ];
 
 const CYCLE = 7;
-const CROSSFADE = 1.35;
+const FADE_IN = .82;
+const FADE_OUT = .72;
+const ease = (value) => value * value * (3 - 2 * value);
 
-const drawPattern = (context, pattern, left, top, size, time, opacity, lightTheme) => {
+const drawPattern = (context, pattern, left, top, size, time, opacity, lightTheme, still) => {
   context.strokeStyle = lightTheme ? '#456d63' : '#97c7b4';
-  context.lineWidth = .8;
-  context.globalAlpha = opacity * (lightTheme ? .36 : .28);
+  context.lineWidth = .55;
+  context.globalAlpha = opacity * (lightTheme ? .18 : .13);
   context.beginPath();
   for (const path of pattern.paths) {
     for (const [step, index] of path.entries()) {
@@ -33,33 +35,31 @@ const drawPattern = (context, pattern, left, top, size, time, opacity, lightThem
   for (const [index, [x, y]] of pattern.stars.entries()) {
     const starX = left + x * size;
     const starY = top + y * size * .64;
-    const shimmer = .78 + Math.sin(time * 1.9 + index * 2.4) * .22;
-    const radius = index % 3 === 0 ? 1.8 : 1.2;
+    const phase = time * (1.8 + index % 3 * .65) + index * 2.4;
+    const shimmer = still ? .45 : (.5 + Math.sin(phase) * .5) ** 2;
+    const mainStar = index % 3 === 0;
+    const radius = (mainStar ? 1.3 : 1.02) * (.83 + shimmer * .26);
     context.fillStyle = lightTheme ? '#477268' : '#a9d4bf';
-    context.globalAlpha = opacity * shimmer * (lightTheme ? .28 : .22);
+    context.globalAlpha = opacity * shimmer * (lightTheme ? .11 : .13);
     context.beginPath();
-    context.arc(starX, starY, radius * 2.65, 0, Math.PI * 2);
+    context.arc(starX, starY, radius * (1.6 + shimmer * .6), 0, Math.PI * 2);
     context.fill();
     context.fillStyle = lightTheme ? '#395a50' : '#dae8ca';
-    context.globalAlpha = opacity * shimmer * .9;
+    context.globalAlpha = opacity * (.23 + shimmer * (mainStar ? .43 : .35));
     context.beginPath();
     context.arc(starX, starY, radius, 0, Math.PI * 2);
     context.fill();
   }
 };
 
-export const drawConstellations = (context, width, height, compact, time, lightTheme) => {
-  const index = Math.floor(time / CYCLE) % constellations.length;
-  const blend = Math.min(1, Math.max(0, (time % CYCLE - CYCLE + CROSSFADE) / CROSSFADE));
-  const opacity = blend * blend * (3 - 2 * blend);
+export const drawConstellations = (context, width, height, compact, time, lightTheme, still) => {
+  const index = still ? 0 : Math.floor((time + FADE_IN) / CYCLE) % constellations.length;
+  const phase = (time + FADE_IN) % CYCLE;
+  const opacity = still ? 1 : ease(Math.min(1, phase / FADE_IN, (CYCLE - phase) / FADE_OUT));
   const size = compact ? Math.min(width * .32, 120) : Math.min(width * .16, height * .27, 215);
   const left = width * (compact ? .09 : .065);
   const top = height * (compact ? .59 : .66);
 
-  drawPattern(context, constellations[index], left, top, size, time, 1 - opacity, lightTheme);
-  if (opacity > 0) {
-    const next = (index + 1) % constellations.length;
-    drawPattern(context, constellations[next], left, top, size, time, opacity, lightTheme);
-  }
+  if (opacity > 0) drawPattern(context, constellations[index], left, top, size, time, opacity, lightTheme, still);
   return index;
 };
