@@ -1,5 +1,5 @@
 import { drawConstellations } from './constellations.js';
-import { createImpactFlight, createPassFlight, meteorTiming } from './meteor-flight.js';
+import { createImpactFlight, createPassFlight, createShowerFlights, meteorDelay, meteorTiming } from './meteor-flight.js';
 
 const TAU = Math.PI * 2;
 
@@ -201,7 +201,7 @@ const drawParticle = (context, particle, stage, time, pointer) => {
 
 const IMPACT_DURATION = .78;
 const TRAIL_FADE_DURATION = .16;
-const WAKE_DURATION = .62;
+const WAKE_DURATION = .98;
 
 const drawImpact = (context, meteor, elapsed, radiusLimit, lightTheme) => {
   const progress = elapsed / IMPACT_DURATION;
@@ -243,18 +243,38 @@ const drawImpact = (context, meteor, elapsed, radiusLimit, lightTheme) => {
 
 const drawPassWake = (context, meteor, elapsed, lightTheme) => {
   const progress = elapsed / WAKE_DURATION;
+  const remaining = 1 - progress;
   const { endX, endY, directionX, directionY } = meteor;
-  context.fillStyle = lightTheme ? meteor.lightColor : meteor.color;
-  context.globalAlpha = (1 - progress) ** 1.5 * .74;
+  const color = lightTheme ? meteor.lightColor : meteor.color;
+  const forward = progress * 30;
+  const tail = meteor.length * (.25 + .48 * remaining);
+  const x = endX + directionX * forward;
+  const y = endY + directionY * forward;
+  const tailX = x - directionX * tail;
+  const tailY = y - directionY * tail;
+  const glow = context.createLinearGradient(tailX, tailY, x, y);
+  glow.addColorStop(0, `${color}00`);
+  glow.addColorStop(.69, color);
+  glow.addColorStop(1, `${color}60`);
+  context.strokeStyle = glow;
+  context.lineWidth = meteor.thickness * (.65 + .75 * remaining);
+  context.globalAlpha = remaining ** 1.6 * .67;
   context.beginPath();
-  for (let index = 0; index < 4; index += 1) {
-    const forward = progress * (20 + index * 8) - index * 4;
-    const spread = (index - 1.5) * (1.5 + progress * 6);
-    const x = endX + directionX * forward - directionY * spread;
-    const y = endY + directionY * forward + directionX * spread;
-    const radius = 1.05 - index * .12;
-    context.moveTo(x + radius, y);
-    context.arc(x, y, radius, 0, TAU);
+  context.moveTo(tailX, tailY);
+  context.lineTo(x, y);
+  context.stroke();
+
+  context.fillStyle = color;
+  context.globalAlpha = remaining ** 1.35 * .86;
+  context.beginPath();
+  for (let index = 0; index < 5; index += 1) {
+    const drift = progress * (14 + index * 4) - index * meteor.length * .09;
+    const spread = (index - 2) * (1.2 + progress * 4);
+    const sparkX = x + directionX * drift - directionY * spread;
+    const sparkY = y + directionY * drift + directionX * spread;
+    const radius = (1.45 - index * .16) * (.7 + remaining * .3);
+    context.moveTo(sparkX + radius, sparkY);
+    context.arc(sparkX, sparkY, radius, 0, TAU);
   }
   context.fill();
 };
@@ -267,11 +287,12 @@ const drawMeteor = (context, meteor, progress, lightTheme, offsetX = 0, offsetY 
   const y = offsetY + meteor.y + meteor.travel * travelProgress * meteor.directionY;
   const strength = meteor.impact
     ? Math.min(progress * 5, 1) * (.52 + progress * .39)
-    : Math.min(progress * 5, 1) * (.83 - progress * .4);
+    : Math.min(progress * 6, 1) * (.93 - progress * .24);
   const alpha = strength * fade;
   const color = lightTheme ? meteor.lightColor : meteor.color;
   const tipColor = meteor.impact ? '#fdf4cb' : color;
-  const trail = meteor.length * (0.55 + strength * 0.45);
+  const fullTrail = meteor.length * (0.55 + strength * 0.45);
+  const trail = meteor.kind === 'shower' ? Math.min(fullTrail, meteor.travel * progress) : fullTrail;
   const trailX = trail * meteor.directionX;
   const trailY = trail * meteor.directionY;
   const outerTrail = context.createLinearGradient(x - trailX, y - trailY, x, y);
@@ -334,12 +355,13 @@ export const initAmbientCanvas = (hub, { constrained, motion, core, coreOffset, 
   const layout = { left: 0, top: 0, width: 1, height: 1, coreX: 0, coreY: 0, pixelRatio: 1, stage: { x: 0, y: 0, width: 1, height: 1 } };
   const stats = { frames: 0, drawTime: 0, maxDrawTime: 0, measuredAt: performance.now(), measuredFrames: 0, fps: 0 };
   const meteors = [];
-  const schedule = Object.entries(meteorTiming).map(([kind, timing]) => ({ kind, ...timing, next: timing.first }));
-  const lastPasses = { flyby: null, low: null };
+  const schedule = Object.entries(meteorTiming).map(([kind, timing]) => ({ kind, timing, next: meteorDelay(timing, true, compact.matches) }));
+  const lastPasses = { flyby: null, low: null, shower: null };
   const cadence = { lastRafAt: 0, rafIntervals: [], rafFrames: 0, refreshFps: 60, renderStride: 1, lastDrawAt: 0, intervalTotal: 0, intervalSquared: 0, intervalSamples: 0, maxInterval: 0 };
   let meteorEvents = 0;
   let impactEvents = 0;
   let lastImpact = null;
+  let lastShower = null;
   let constellationIndex = 0;
   let lastSceneFrameAt = 0;
   let lastDrawSceneTime = 0;
@@ -355,7 +377,7 @@ export const initAmbientCanvas = (hub, { constrained, motion, core, coreOffset, 
 
   const resetFlights = () => {
     meteors.length = 0;
-    for (const entry of schedule) entry.next = sceneTime + entry.first;
+    for (const entry of schedule) entry.next = sceneTime + meteorDelay(entry.timing, true, compact.matches);
   };
 
   const resize = () => {
@@ -436,6 +458,7 @@ export const initAmbientCanvas = (hub, { constrained, motion, core, coreOffset, 
       meteorEvents,
       impactEvents,
       lastImpact,
+      lastShower,
       lastPasses: { ...lastPasses },
       constellationIndex,
     };
@@ -464,11 +487,21 @@ export const initAmbientCanvas = (hub, { constrained, motion, core, coreOffset, 
     for (const stream of scene.streams) drawStream(context, stream, layout.width, layout.height, time, pointer, lightTheme);
     for (const star of scene.stars) drawStar(context, star, layout.width, layout.height, time, pointer, lightTheme);
     const mobile = compact.matches;
-    constellationIndex = drawConstellations(context, layout.width, layout.height, mobile, motion.matches ? 0 : time, lightTheme);
+    const still = motion.matches;
+    constellationIndex = drawConstellations(context, layout.width, layout.height, mobile, time, lightTheme, still);
     for (const particle of scene.particles) drawParticle(context, particle, layout.stage, time, pointer);
-    if (!motion.matches) {
+    if (!still) {
       for (const entry of schedule) {
         if (time < entry.next) continue;
+        entry.next = time + meteorDelay(entry.timing, false, mobile);
+        if (entry.kind === 'shower') {
+          const flights = createShowerFlights({ ...layout, compact: mobile, constrained });
+          for (const { delay, ...flight } of flights) meteors.push({ ...flight, bornAt: time + delay });
+          lastShower = { count: flights.length, sceneTime: time };
+          meteorEvents += flights.length;
+          publishStats(0);
+          continue;
+        }
         const flight = entry.kind === 'core'
           ? {
             ...createImpactFlight(layout.width, layout.coreX, layout.coreY),
@@ -481,7 +514,6 @@ export const initAmbientCanvas = (hub, { constrained, motion, core, coreOffset, 
           : createPassFlight(entry.kind, layout.width, layout.height, mobile);
         meteors.push({ ...flight, bornAt: time });
         meteorEvents += 1;
-        entry.next = time + entry.interval + (mobile ? entry.mobileDelay : 0) + Math.random() * entry.jitter;
       }
       for (let index = meteors.length - 1; index >= 0; index -= 1) {
         const meteor = meteors[index];
@@ -510,9 +542,6 @@ export const initAmbientCanvas = (hub, { constrained, motion, core, coreOffset, 
             meteor.landed = true;
             lastPasses[meteor.kind] = { x: meteor.endX, y: meteor.endY, sceneTime: time };
             publishStats(0);
-          }
-          if (elapsed < TRAIL_FADE_DURATION) {
-            drawMeteor(context, meteor, 1, lightTheme, 0, 0, (1 - elapsed / TRAIL_FADE_DURATION) ** 2);
           }
           drawPassWake(context, meteor, elapsed, lightTheme);
         } else {

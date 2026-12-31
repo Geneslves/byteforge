@@ -1,5 +1,5 @@
 import { initAmbientCanvas } from './ambient-canvas.js';
-import { createImpactFlight, createPassFlight, meteorTiming } from './meteor-flight.js';
+import { createImpactFlight, createPassFlight, createShowerFlights, meteorDelay, meteorTiming } from './meteor-flight.js';
 
 const initMeteorShower = (hub, core, motion, onImpact) => {
   const compact = window.matchMedia('(max-width: 900px)');
@@ -7,7 +7,7 @@ const initMeteorShower = (hub, core, motion, onImpact) => {
   container.className = 'meteor-container';
   container.setAttribute('aria-hidden', 'true');
   hub.appendChild(container);
-  const schedule = Object.entries(meteorTiming).map(([kind, timing]) => ({ kind, ...timing, timer: 0 }));
+  const schedule = Object.entries(meteorTiming).map(([kind, timing]) => ({ kind, timing, timer: 0 }));
 
   const canAnimate = () => !motion.matches && !document.hidden && !hub.classList.contains('is-content-route');
 
@@ -16,27 +16,30 @@ const initMeteorShower = (hub, core, motion, onImpact) => {
     const active = canAnimate();
     for (const entry of schedule) {
       clearTimeout(entry.timer);
-      if (active) entry.timer = setTimeout(spawn, entry.first * 1000, entry);
+      if (active) entry.timer = setTimeout(spawn, meteorDelay(entry.timing, true, compact.matches) * 1000, entry);
     }
   };
 
-  const spawn = (entry) => {
-    if (!canAnimate()) return;
-    const impact = entry.kind === 'core';
-    const mobile = compact.matches;
-    const flight = impact
-      ? createImpactFlight(hub.clientWidth, core.offsetLeft, core.offsetTop)
-      : createPassFlight(entry.kind, hub.clientWidth, hub.clientHeight, mobile);
+  const animate = (flight) => {
+    const impact = flight.kind === 'core';
     const angle = `${Math.atan2(flight.directionY, flight.directionX)}rad`;
+    const stylePass = (node) => {
+      node.dataset.pass = flight.kind;
+      node.style.setProperty('--pass-color', flight.color);
+      node.style.setProperty('--pass-light-color', flight.lightColor);
+      node.style.setProperty('--meteor-angle', angle);
+      node.style.setProperty('--pass-trail', `${flight.length}px`);
+    };
     const meteor = document.createElement('div');
     meteor.className = impact ? 'meteor meteor-lite' : 'meteor meteor-lite meteor-pass';
-    if (!impact) meteor.dataset.pass = entry.kind;
+    if (!impact) stylePass(meteor);
     meteor.style.left = `${flight.x - 2}px`;
     meteor.style.top = `${flight.y - 2}px`;
     meteor.style.setProperty('--meteor-travel-x', `${flight.endX - flight.x}px`);
     meteor.style.setProperty('--meteor-travel-y', `${flight.endY - flight.y}px`);
     meteor.style.setProperty('--meteor-angle', angle);
     meteor.style.animationDuration = `${flight.duration}s`;
+    meteor.style.animationDelay = `${flight.delay || 0}s`;
     container.appendChild(meteor);
     meteor.addEventListener('animationend', () => {
       meteor.remove();
@@ -44,17 +47,31 @@ const initMeteorShower = (hub, core, motion, onImpact) => {
       const afterglow = document.createElement('div');
       afterglow.className = impact ? 'meteor-impact' : 'meteor-wake';
       if (impact) onImpact();
-      else {
-        afterglow.dataset.pass = entry.kind;
-        afterglow.style.setProperty('--meteor-angle', angle);
-      }
+      else stylePass(afterglow);
       afterglow.style.left = `${flight.endX}px`;
       afterglow.style.top = `${flight.endY}px`;
       container.appendChild(afterglow);
       afterglow.addEventListener('animationend', () => afterglow.remove(), { once: true });
     }, { once: true });
-    const delay = entry.interval + (mobile ? entry.mobileDelay : 0) + Math.random() * entry.jitter;
-    entry.timer = setTimeout(spawn, delay * 1000, entry);
+  };
+
+  const spawn = (entry) => {
+    if (!canAnimate()) return;
+    const width = hub.clientWidth;
+    const height = hub.clientHeight;
+    const coreX = core.offsetLeft;
+    const coreY = core.offsetTop;
+    const mobile = compact.matches;
+    if (entry.kind === 'shower') {
+      for (const flight of createShowerFlights({ width, height, coreX, coreY, compact: mobile, constrained: true })) {
+        animate(flight);
+      }
+    } else if (entry.kind === 'core') {
+      animate({ ...createImpactFlight(width, coreX, coreY), kind: 'core' });
+    } else {
+      animate(createPassFlight(entry.kind, width, height, mobile));
+    }
+    entry.timer = setTimeout(spawn, meteorDelay(entry.timing, false, mobile) * 1000, entry);
   };
 
   const start = () => {
